@@ -95,11 +95,12 @@ var CORE = (function () {
     if (!s) return null;
     if (String(s.pessoa_id).indexOf('ev:') === 0) {
       var ev = porId(db.all('eventos'), s.pessoa_id.slice(3));
-      if (!ev || !naLista(ev, s.nome)) return null;
+      if (!ev) return null;
       if (ev.status === 'concluido' && Date.now() - new Date(ev.concluido_em).getTime() > 3 * 86400000) return null;
-      var pq = naLista(ev, s.nome), eqx = pq.id ? porId(db.all('equipe'), pq.id) : null;
-      if (eqx && eqx.bloqueado === 'sim') return null;
-      return { papel: 'prestador', evento_id: ev.id, nome: s.nome, telefone: s.telefone || '', coord: !!naLista(ev, s.nome).coord };
+      // Versão 28.6: quem tem o link do grupo abre a lista mesmo sem estar na equipe; bloqueado continua de fora
+      var pq = naLista(ev, s.nome);
+      if (bloqueadoNoLink(db, pq, s.nome, s.telefone)) return null;
+      return { papel: 'prestador', evento_id: ev.id, nome: s.nome, telefone: s.telefone || '', coord: !!(pq && pq.coord), fora: !pq };
     }
     if (s.pessoa_id === 'master') return { papel: 'master', nome: 'Master', inventario: true, equipe: true, escala: true, estoque: true };
     var p = porId(db.all('pessoas'), s.pessoa_id);
@@ -460,6 +461,13 @@ var CORE = (function () {
   }
   function pixIgual(a, b) { var f = function (v) { return String(v || '').toLowerCase().replace(/[\s.()\-+]/g, ''); }; return f(a) === f(b); }
   function equipeAtiva(db) { return db.all('equipe').filter(function (x) { return x.ativo !== 'nao'; }); }
+  // Bloqueio vale pelo nome na equipe do evento, pelo nome no cadastro ou pelo telefone (últimos 8 dígitos)
+  function bloqueadoNoLink(db, pr, nome, tel) {
+    var x = pr && pr.id ? porId(db.all('equipe'), pr.id) : acharNaEquipe(db, pr ? pr.nome : nome);
+    if (x && x.bloqueado === 'sim') return true;
+    var d = digitos(tel).slice(-8);
+    return !!(d.length === 8 && db.all('equipe').some(function (e) { return e.bloqueado === 'sim' && digitos(e.telefone).slice(-8) === d; }));
+  }
   function acharNaEquipe(db, nome) {
     var alvo = partesNome(nome).join(' ');
     return db.all('equipe').filter(function (x) { return partesNome(x.nome).join(' ') === alvo; })[0] || null;
@@ -586,18 +594,20 @@ var CORE = (function () {
       if (partesNome(nome).length < 2) falha('Digite seu nome e sobrenome.');
       if (digitos(tel).length < 8) falha('Informe seu telefone com DDD.');
       var pr = naLista(ev, nome);
+      if (bloqueadoNoLink(db, pr, nome, tel)) {
+        log(db, { nome: nome, telefone: tel }, 'Tentou abrir evento estando bloqueado', ev.nome);
+        falha('Seu acesso está bloqueado. Fale com a coordenação.');
+      }
       if (!pr) {
-        log(db, { nome: nome, telefone: tel }, 'Tentou abrir evento sem estar na lista', ev.nome);
-        // guarda no evento para a coordenação ver quem tentou entrar e ainda não está na equipe
+        // Versão 28.6: abre a lista pelo link do grupo mesmo sem estar na equipe.
+        // Fica registrado no evento para a coordenação ver quem abriu e ainda não está na escala.
         var tt = tentativasDe(ev).filter(function (x) { return partesNome(x.nome).join(' ') !== partesNome(nome).join(' '); });
         tt.push({ nome: nome, telefone: tel, em: agora() });
         db.update('eventos', ev.id, { tentativas: JSON.stringify(tt.slice(-20)) });
-        falha('Seu nome ainda não está na equipe deste evento. A coordenação pode estar terminando a escala: espere um pouco e tente de novo, ou avise a coordenação. Confira também se digitou nome e sobrenome.');
-      }
-      var bx = pr.id ? porId(db.all('equipe'), pr.id) : acharNaEquipe(db, pr.nome);
-      if (bx && bx.bloqueado === 'sim') {
-        log(db, { nome: nome, telefone: tel }, 'Tentou abrir evento estando bloqueado', ev.nome);
-        falha('Seu acesso está bloqueado. Fale com a coordenação.');
+        var tk = uid() + uid();
+        db.insert('sessoes', { id: tk, pessoa_id: 'ev:' + ev.id, criado_em: agora(), nome: nome, telefone: tel });
+        log(db, { nome: nome, telefone: tel }, 'Abriu o evento pelo link sem estar na equipe', ev.nome);
+        return { token: tk, evento_id: ev.id, nome: nome, coord: false, fora: true };
       }
       var lista = json(ev.prestadores, []);
       lista.forEach(function (x) { if (x === pr || (x.nome === pr.nome)) x.telefone = tel; });
