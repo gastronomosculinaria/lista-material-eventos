@@ -364,10 +364,19 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
   function papelTxt(s) { return s.papel === 'master' ? 'Master' : s.estoque ? 'Estoquista' : 'Coordenação'; }
   var FUNCOES = ['Garçom', 'Maître', 'Cozinheiro(a)', 'Auxiliar de cozinha', 'Copeiro(a)', 'Barman', 'Recepção', 'Carregador / Frete', 'Limpeza'];
   // Cadastro completo (RG, CPF, Pix): só a coordenação e o Master, buscado na hora.
-  function fichaCompleta(id, depois) {
+  // Lê a mensagem com os dados que a pessoa mandou no WhatsApp ("NOME COMPLETO ... RG ... CPF ... PIX ... BANCO").
+  function lerDados(t) {
+    t = String(t || '').replace(/[:：]+/g, ':');
+    function pega(re) { var m = re.exec(t); return m ? m[1].replace(/^[\s:.\-]+|[\s]+$/g, '') : ''; }
+    return { nome: pega(/nome(?:\s*completo)?\s*:?\s*([^\n]+)/i), rg: pega(/\bRG\b\s*:?\s*([0-9][0-9.\-\s xX]*[0-9xX])/i),
+      cpf: pega(/\bCPF\b\s*:?\s*([0-9][0-9.\-\s]*[0-9])/i), pix: pega(/\bPIX\b\s*(?:\([^)]*\))?\s*:?\s*([^\n]+)/i),
+      telefone: pega(/(?:telefone|celular|whats(?:app)?|tel)\s*:?\s*([+0-9()\-\s]{8,})/i) };
+  }
+  // pre: dados para começar um cadastro novo (ex.: nome digitado na escala). depois(r) recebe { id } da pessoa salva.
+  function fichaCompleta(id, depois, pre) {
     $('modal').innerHTML = '<div class="modal" id="mbg"><div class="sheet"><div class="loading">Abrindo cadastro…</div></div></div>';
     (id ? api('fichaEquipe', { id: id }) : Promise.resolve(null)).then(function (x) {
-      var novo = !x; x = x || { nome: '', telefone: '', funcao: '', rg: '', cpf: '', pix: '' };
+      var novo = !x; x = x || { nome: (pre && pre.nome) || '', telefone: '', funcao: (pre && pre.funcao) || '', rg: '', cpf: '', pix: '' };
       function campo(i, rot, v, tipo, extra) { return '<label class="f" for="' + i + '">' + rot + '</label><input type="' + (tipo || 'text') + '" id="' + i + '" value="' + esc(v) + '"' + (extra || '') + '>'; }
       $('modal').innerHTML = '<div class="modal" id="mbg"><div class="sheet" role="dialog" aria-label="Cadastro"><h2>' + (novo ? 'Cadastrar pessoa' : esc(x.nome)) + '</h2>' +
         (x.bloqueado ? '<div class="err" style="margin-bottom:10px"><b>Bloqueado(a)</b>: ' + esc(x.motivo) + (x.bloqueado_por ? '<br><small>' + esc(x.bloqueado_por) + '</small>' : '') + '</div>' : '') +
@@ -378,6 +387,8 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
             return '<div><b>' + c[1] + ':</b> ' + esc(x[c[0]] || '(vazio)') + ' → <b>' + esc(x.pendente[c[0]]) + '</b></div>'; }).join('') + '</div>' +
           '<div class="row"><button class="btn primary" id="apv">Aprovar atualização</button><button class="btn" id="rcs">Recusar</button></div></div>' : '') +
         (x.link_em ? '<p class="hint" style="font-size:12px;color:var(--terra);margin:0 0 10px">Cadastro atualizado pela própria pessoa em ' + dataBR(String(x.link_em).slice(0, 10)) + (x.pix_anterior ? '. Pix anterior: ' + esc(x.pix_anterior) : '') + '</p>' : '') +
+        (novo ? '<label class="f" for="cx1">Colar os dados que a pessoa mandou (opcional)</label><textarea id="cx1" rows="3" style="width:100%" placeholder="NOME COMPLETO … RG … CPF … PIX …"></textarea>' +
+          '<p class="hint" style="margin-top:4px">Cole a mensagem do WhatsApp e os campos abaixo se preenchem. Confira antes de salvar.</p>' : '') +
         campo('cn1', 'Nome completo', x.nome) + campo('ce1', 'Nome na escala (como no Montador)', x.nome_escala || '', 'text', ' placeholder="' + esc(curto(x.nome) || 'Ex.: Ana Souza') + '"') + campo('ct1', 'Telefone com DDD', x.telefone, 'tel') +
         campo('cf1', 'Função', x.funcao, 'text', ' list="funcoes"') + '<datalist id="funcoes">' + FUNCOES.map(function (f) { return '<option value="' + f + '">'; }).join('') + '</datalist>' +
         campo('cr1', 'RG', x.rg) + campo('cc1', 'CPF', x.cpf, 'text', ' inputmode="numeric"') + campo('cp1', 'Chave Pix', x.pix) +
@@ -385,7 +396,11 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
         (novo || x.bloqueado ? '' : '<button class="btn" id="clk">Link para atualizar</button>') + (novo || x.fora ? '' : (x.bloqueado ? '<button class="btn" id="cdb">Desbloquear</button>' : '<button class="btn danger" id="cbl">Bloquear</button>') + '<button class="btn" id="crm">Tirar do cadastro</button>') +
         '<button class="btn" id="m-fc">Fechar</button></div></div></div>';
       $('m-fc').onclick = fecharModal;
-      function fim(msg) { return function () { fecharModal(); toast(msg); if (depois) depois(); else render(); }; }
+      function fim(msg) { return function (r) { fecharModal(); toast(msg); if (depois) depois(r); else render(); }; }
+      if ($('cx1')) $('cx1').oninput = function () {
+        var d = lerDados(this.value);
+        [['cn1', d.nome], ['cr1', d.rg], ['cc1', d.cpf], ['cp1', d.pix], ['ct1', d.telefone]].forEach(function (c) { if (c[1]) $(c[0]).value = c[1]; });
+      };
       function salvar(btn, ativo) {
         fazer(btn, api('salvarEquipe', { pessoa: { id: x.id, nome: $('cn1').value, nome_escala: $('ce1').value, telefone: $('ct1').value, funcao: $('cf1').value, rg: $('cr1').value, cpf: $('cc1').value, pix: $('cp1').value, ativo: ativo, revisado: true } }), fim(!ativo ? 'Tirado do cadastro' : x.fora ? 'Voltou ao cadastro' : 'Cadastro salvo'));
       }
@@ -549,7 +564,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     }
     h += '</div>';
     h += '<h2>Eventos dos próximos 7 dias</h2><div id="agh"><div class="loading">Carregando eventos…</div></div><p style="margin-top:10px"><a href="#" id="vpe">Ver próximos eventos (30 dias) ›</a></p>';
-    h += '<p class="hint" style="margin-top:22px">Não é ' + esc(S.who.nome) + '? <a href="#" id="troca">Trocar de pessoa</a></p><p class="hint" style="font-size:12px">Versão 28.8 • Gastrônomos</p>';
+    h += '<p class="hint" style="margin-top:22px">Não é ' + esc(S.who.nome) + '? <a href="#" id="troca">Trocar de pessoa</a></p><p class="hint" style="font-size:12px">Versão 28.9 • Gastrônomos</p>';
     if (d.masterPadrao) h = '<div class="err">A senha master ainda é a inicial. Troque em <b>Equipe e senhas</b>.</div>' + h;
     var np = (d.perdas || []).length;
     if (s.estoque && (!d.ultimaContagem || String(d.ultimaContagem.em).slice(0, 7) !== hoje().slice(0, 7)))
@@ -579,6 +594,13 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     $('troca').onclick = function (e) { e.preventDefault(); api('sair').catch(function () {}); sairDeTudo(); render(); };
   };
 
+  // Compromissos da agenda que não entram sozinhos nas listas (pedido do usuário, 2026-12-15): reunião, VT (visita técnica)
+  // e degustação na sede (título ou local com "sede"). Degustação fora da empresa (ex.: Verde Vila) entra.
+  // Continuam em "Puxar da agenda" para quem quiser abrir um deles no app.
+  function soAgenda(c) {
+    var t = String(c && c.titulo || ''), onde = t + ' ' + String(c && c.local || '');
+    return /reuni[aã]o|\bvts?\b|\bvisita\b/i.test(t) || (/degust/i.test(t) && /\bsede\b/i.test(onde));
+  }
   function maisDias(n) { var d = new Date(hoje() + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
   // Eventos de hoje-antes até hoje+dias: os do app e os da agenda que ainda não foram abertos aqui.
   function proximos(dias, antes) {
@@ -589,7 +611,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     });
     var ag = s && (s.estoque || s.escala) && S.data.agenda ? api('listarAgenda').catch(function () { return []; }) : Promise.resolve([]);
     return ag.then(function (a) {
-      a.forEach(function (c) { if (!c.evento_id && dentro(c.data)) l.push({ titulo: nomeEv({ data: c.data, nome: c.titulo }), data: String(c.data).slice(0, 10), hora_inicio: c.hora_inicio, local: c.local, c: c }); });
+      a.forEach(function (c) { if (!c.evento_id && !soAgenda(c) && dentro(c.data)) l.push({ titulo: nomeEv({ data: c.data, nome: c.titulo }), data: String(c.data).slice(0, 10), hora_inicio: c.hora_inicio, local: c.local, c: c }); });
       return l.sort(function (x, y) { return x.data.localeCompare(y.data) || String(x.hora_inicio || '').localeCompare(String(y.hora_inicio || '')); });
     });
   }
@@ -1051,29 +1073,33 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     var s = sess();
     header('Eventos', true);
     bar(s && (s.estoque || s.escala) ? (S.data.agenda ? '<button class="btn' + (s.papel === 'master' ? '' : ' primary') + '" id="dag">' + (s.papel === 'master' ? 'Puxar da agenda' : 'Abrir da agenda') + '</button>' : '') + (s.papel === 'master' ? '<button class="btn primary" id="novo">+ Novo evento</button>' : '') : '');
-    var evs = S.data.eventos.slice().sort(function (a, b) {
-      var oa = a.status === 'concluido' ? 1 : 0, ob = b.status === 'concluido' ? 1 : 0;
-      return oa - ob || (oa ? String(b.data).localeCompare(a.data) : String(a.data).localeCompare(b.data));
-    });
-    $('app').innerHTML = evs.length ? '<div class="list">' + evs.map(function (e) {
-      var pecas = e.linhas.reduce(function (t, l) { return t + tot(l); }, 0);
-      var falta = e.status === 'concluido' && e.linhas.some(function (l) { return l.qtd_retorno < tot(l); });
-      return '<button class="li" data-ev="' + e.id + '"><div class="mid"><div class="nm">' + esc(nomeEv(e)) + '</div><div class="hint">' + (e.local ? esc(e.local) + ' · ' : '') + pecas + ' peças</div></div>' +
-        '<span class="pill ' + (falta ? 'falta' : e.status) + '">' + (falta ? 'Retornado · com faltas' : statusTxt(e)) + '</span></button>';
-    }).join('') + '</div>' : '<div class="empty">Nenhum evento com lista de material ainda.' + (s ? '<br>Escolha um compromisso da agenda abaixo ou toque em “Novo evento”.' : '<br>O estoquista cria os eventos na Área da equipe.') + '</div>';
-    if (s && (s.estoque || s.escala) && S.data.agenda) $('app').innerHTML += '<h2>Na sua agenda</h2><p class="sub">Dos últimos 90 dias aos próximos 90, ainda não abertos aqui.</p><div id="agl"><div class="loading">Lendo sua Agenda Google…</div></div>';
-    document.querySelectorAll('[data-ev]').forEach(function (b) { b.onclick = function () { ir('evento', { id: b.dataset.ev }); }; });
+    // Pedido do usuário (2026-12-15): a lista mostra todos os eventos, os do app e os da agenda ainda não abertos aqui, juntos e em ordem de data.
+    var agenda = null, agErro = '';
+    function desenhar() {
+      var itens = S.data.eventos.map(function (e) { return { data: String(e.data || ''), fim: e.status === 'concluido', ev: e }; });
+      (agenda || []).forEach(function (c) { itens.push({ data: String(c.data || ''), fim: false, c: c }); });
+      itens.sort(function (a, b) { return (a.fim ? 1 : 0) - (b.fim ? 1 : 0) || (a.fim ? b.data.localeCompare(a.data) : a.data.localeCompare(b.data)); });
+      $('app').innerHTML = (itens.length ? '<div class="list">' + itens.map(function (x, k) {
+        var e = x.ev, c = x.c;
+        if (c) return '<button class="li" data-ak="' + k + '"><div class="mid"><div class="nm">' + esc(nomeEv({ data: c.data, nome: c.titulo })) + '</div><div class="hint">' +
+          (c.hora_inicio ? esc(c.hora_inicio) + ' · ' : '') + (c.local ? esc(c.local) + ' · ' : '') + 'Na agenda, ainda não aberto aqui</div></div><span class="pill montando">' + (s.estoque ? 'Criar lista' : 'Abrir') + '</span></button>';
+        var pecas = e.linhas.reduce(function (t, l) { return t + tot(l); }, 0);
+        var falta = e.status === 'concluido' && e.linhas.some(function (l) { return l.qtd_retorno < tot(l); });
+        return '<button class="li" data-ev="' + e.id + '"><div class="mid"><div class="nm">' + esc(nomeEv(e)) + '</div><div class="hint">' + (e.local ? esc(e.local) + ' · ' : '') + pecas + ' peças</div></div>' +
+          '<span class="pill ' + (falta ? 'falta' : e.status) + '">' + (falta ? 'Retornado · com faltas' : statusTxt(e)) + '</span></button>';
+      }).join('') + '</div>' : '<div class="empty">Nenhum evento ainda.' + (s ? '<br>Toque em “Novo evento” ou puxe da agenda.' : '<br>O estoquista cria os eventos na Área da equipe.') + '</div>') +
+        (agenda === null && temAgenda ? '<p class="hint" style="margin-top:10px">Lendo os eventos da Agenda Google…</p>' : '') + (agErro ? '<div style="margin-top:10px">' + agErro + '</div>' : '');
+      document.querySelectorAll('[data-ev]').forEach(function (b) { b.onclick = function () { ir('evento', { id: b.dataset.ev }); }; });
+      document.querySelectorAll('[data-ak]').forEach(function (b) { b.onclick = function () { daAgenda(itens[+b.dataset.ak].c, b); }; });
+    }
+    var temAgenda = !!(s && (s.estoque || s.escala) && S.data.agenda);
+    desenhar();
     if ($('novo')) $('novo').onclick = function () { ir('eventoForm', {}); };
     if ($('dag')) $('dag').onclick = function () { ir('agenda'); };
-    if ($('agl')) api('listarAgenda').then(function (l) {
-      if (!$('agl')) return;
-      l = l.filter(function (c) { return !c.evento_id; });
-      $('agl').innerHTML = l.length ? '<div class="list">' + l.map(function (c, k) {
-        return '<button class="li" data-ak="' + k + '"><div class="mid"><div class="nm">' + esc(nomeEv({ data: c.data, nome: c.titulo })) + '</div><div class="hint">' + dataBR(c.data) +
-          (c.hora_inicio ? ' · ' + esc(c.hora_inicio) : '') + (c.local ? ' · ' + esc(c.local) : '') + '</div></div><span class="pill montando">' + (s.estoque ? 'Criar lista' : 'Abrir') + '</span></button>';
-      }).join('') + '</div>' : '<div class="empty">Nenhum compromisso novo na agenda (últimos 90 dias e próximos 90).</div>';
-      document.querySelectorAll('[data-ak]').forEach(function (b) { b.onclick = function () { daAgenda(l[+b.dataset.ak], b); }; });
-    }).catch(function (e) { if ($('agl')) $('agl').innerHTML = erroAgenda(e); });
+    if (temAgenda) api('listarAgenda').then(function (l) {
+      if (S.view !== 'eventos') return;
+      agenda = l.filter(function (c) { return !c.evento_id && !soAgenda(c); }); desenhar();
+    }).catch(function (e) { if (S.view !== 'eventos') return; agenda = []; agErro = erroAgenda(e); desenhar(); });
   };
 
   function erroAgenda(e) {
@@ -1088,12 +1114,12 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     bar('');
     $('app').innerHTML = '<div class="loading">Lendo sua Agenda Google…</div>';
     api('listarAgenda').then(function (l) {
-      $('app').innerHTML = '<p class="sub">Compromissos dos últimos 90 dias e dos próximos 90. Escolha um para montar a lista de material ou a equipe.</p>' +
+      $('app').innerHTML = '<p class="sub">Compromissos da agenda, de 90 dias atrás até um ano à frente. Escolha um para montar a lista de material ou a equipe.</p>' +
         (l.length ? '<div class="list">' + l.map(function (c, k) {
           return '<button class="li" data-k="' + k + '"><div class="mid"><div class="nm">' + esc(nomeEv({ data: c.data, nome: c.titulo })) + '</div><div class="hint">' + dataBR(c.data) +
             (c.hora_inicio ? ' · ' + esc(c.hora_inicio) : '') + (c.local ? ' · ' + esc(c.local) : '') + '</div></div>' +
             (c.evento_id ? '<span class="pill concluido">Já tem lista</span>' : '<span class="pill montando">Criar lista</span>') + '</button>';
-        }).join('') + '</div>' : '<div class="empty">Nenhum compromisso nos últimos 90 dias nem nos próximos 90.</div>');
+        }).join('') + '</div>' : '<div class="empty">Nenhum compromisso na agenda (de 90 dias atrás até um ano à frente).</div>');
       document.querySelectorAll('[data-k]').forEach(function (b) {
         b.onclick = function () {
           var c = l[+b.dataset.k];
@@ -1209,7 +1235,18 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
         if (x.bloqueado) return '<div class="li static"><div class="mid"><div class="nm">' + esc(x.escala) + '</div><div class="hint" style="color:var(--bad)">Bloqueado: ' + esc(x.motivo) + '</div></div></div>';
         if (ja[x.id]) return '<div class="li static"><div class="mid"><div class="nm">' + esc(x.escala) + '</div>' + hint + '</div><button type="button" class="btn" data-rt="' + x.id + '" style="color:var(--bad)">Retirar</button></div>';
         return '<button type="button" class="li" data-pe="' + x.id + '"><div class="mid"><div class="nm">' + esc(x.escala) + '</div>' + hint + '</div><span class="btn primary">+ Incluir</span></button>';
-      }).join('') : '<p class="hint">Ninguém com esse nome no cadastro. Pessoa nova: mande o <b>link de cadastro</b> (Equipe de eventos).</p>';
+      }).join('') : '<p class="hint">Ninguém com esse nome no cadastro.</p><button type="button" class="btn primary" id="pnv">+ Cadastrar pessoa nova e incluir</button>' +
+        '<p class="hint" style="margin-top:6px">Precisa de nome completo, RG, CPF e Pix. Dá para colar a mensagem que a pessoa mandou no WhatsApp.</p>';
+      // Pessoa nova na hora de escalar (pedido do usuário, 2026-12-15): cadastra e já entra na equipe do evento.
+      if ($('pnv')) $('pnv').onclick = function () {
+        var dig = $('pq').value.trim();
+        fichaCompleta(null, function (r) {
+          eq = S.data.equipe || [];
+          var x = r && doCad(r.id);
+          if (x && !prest.some(function (p) { return p.id === x.id; })) { incluir(x); S.p.prest = prest; mudou(); toast(x.escala + ' cadastrado(a) e incluído(a)'); }
+          $('pq').value = ''; linhas(); achar();
+        }, { nome: dig.split(/\s+/).length > 1 ? dig : '' });
+      };
       document.querySelectorAll('[data-pe]').forEach(function (b) {
         b.onclick = function () {
           var x = doCad(b.dataset.pe);
@@ -2314,7 +2351,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     }).catch(function (x) { b.disabled = false; toast(x.message); });
   }
 
-  // Escalar equipe sem abrir a lista de material: eventos do app e compromissos da agenda (até 90 dias para trás e para frente).
+  // Escalar equipe sem abrir a lista de material: eventos do app e compromissos da agenda (agenda de 90 dias atrás até um ano à frente).
   // Pedido do usuário (2026-12-15): evento que já passou só sai daqui depois que a equipe for confirmada (escala enviada),
   // aberto no app ou não (ex.: escalar e lançar hora extra depois do evento).
   V.escalaEventos = function () {
@@ -2323,7 +2360,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     header('Escalar equipe', true);
     bar('');
     $('app').innerHTML = '<p class="sub">Monte a equipe de cada evento antes da lista de material. Quem tiver o link do grupo abre a lista de material, mesmo fora da equipe. Para tirar o acesso de alguém, bloqueie a pessoa no cadastro.</p><div id="esl"><div class="loading">Carregando eventos…</div></div><div id="erro" class="err" hidden></div>';
-    proximos(90, 3650).then(function (l) {
+    proximos(366, 3650).then(function (l) {
       if (!$('esl')) return;
       var hj = hoje(), fut = l.filter(function (x) { return x.data >= hj; });
       // Equipe confirmada = escala enviada, ou lista de material fechada com equipe (aí a escala já foi para o Montador).
@@ -2338,7 +2375,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
           '<div style="display:flex;flex:0 0 auto;gap:6px;align-items:center">' + (n ? '<button type="button" class="btn" data-lk="' + k + '">Link</button>' : '') +
           (trava ? '<span class="pill concluido">Escala enviada</span>' : '<button type="button" class="btn primary" data-es="' + k + '">' + (n ? 'Alterar' : 'Escalar') + '</button>') + '</div></div>';
       }
-      $('esl').innerHTML = (fut.length ? '<div class="list">' + fut.map(function (x, k) { return linha(x, k); }).join('') + '</div>' : '<div class="empty">Nenhum evento nos próximos 90 dias.</div>') +
+      $('esl').innerHTML = (fut.length ? '<div class="list">' + fut.map(function (x, k) { return linha(x, k); }).join('') + '</div>' : '<div class="empty">Nenhum evento daqui para frente.</div>') +
         (pas.length ? '<h2 style="margin-top:22px">Já passaram, equipe ainda não confirmada</h2><p class="sub">Ficam aqui até a escala ser enviada. Escale quem trabalhou, lance a hora extra no evento e envie a escala.</p><div class="list">' +
           pas.map(function (x, k) { return linha(x, fut.length + k); }).join('') + '</div>' : '');
       document.querySelectorAll('[data-es]').forEach(function (b) {
