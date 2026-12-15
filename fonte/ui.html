@@ -579,6 +579,9 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     $('troca').onclick = function (e) { e.preventDefault(); api('sair').catch(function () {}); sairDeTudo(); render(); };
   };
 
+  // Compromissos da agenda que não entram sozinhos nas listas (pedido do usuário, 2026-12-15): degustação, reunião e VT (visita técnica).
+  // Continuam em "Puxar da agenda" para quem quiser abrir um deles no app.
+  function soAgenda(c) { return /degust|reuni[aã]o|\bvts?\b|visita\s*t[ée]cnica/i.test(String(c && c.titulo || '')); }
   function maisDias(n) { var d = new Date(hoje() + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
   // Eventos de hoje-antes até hoje+dias: os do app e os da agenda que ainda não foram abertos aqui.
   function proximos(dias, antes) {
@@ -589,7 +592,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     });
     var ag = s && (s.estoque || s.escala) && S.data.agenda ? api('listarAgenda').catch(function () { return []; }) : Promise.resolve([]);
     return ag.then(function (a) {
-      a.forEach(function (c) { if (!c.evento_id && dentro(c.data)) l.push({ titulo: nomeEv({ data: c.data, nome: c.titulo }), data: String(c.data).slice(0, 10), hora_inicio: c.hora_inicio, local: c.local, c: c }); });
+      a.forEach(function (c) { if (!c.evento_id && !soAgenda(c) && dentro(c.data)) l.push({ titulo: nomeEv({ data: c.data, nome: c.titulo }), data: String(c.data).slice(0, 10), hora_inicio: c.hora_inicio, local: c.local, c: c }); });
       return l.sort(function (x, y) { return x.data.localeCompare(y.data) || String(x.hora_inicio || '').localeCompare(String(y.hora_inicio || '')); });
     });
   }
@@ -1076,7 +1079,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     if ($('dag')) $('dag').onclick = function () { ir('agenda'); };
     if (temAgenda) api('listarAgenda').then(function (l) {
       if (S.view !== 'eventos') return;
-      agenda = l.filter(function (c) { return !c.evento_id; }); desenhar();
+      agenda = l.filter(function (c) { return !c.evento_id && !soAgenda(c); }); desenhar();
     }).catch(function (e) { if (S.view !== 'eventos') return; agenda = []; agErro = erroAgenda(e); desenhar(); });
   };
 
