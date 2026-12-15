@@ -1092,12 +1092,12 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     bar('');
     $('app').innerHTML = '<div class="loading">Lendo sua Agenda Google…</div>';
     api('listarAgenda').then(function (l) {
-      $('app').innerHTML = '<p class="sub">Compromissos dos últimos 90 dias e dos próximos 90. Escolha um para montar a lista de material ou a equipe.</p>' +
+      $('app').innerHTML = '<p class="sub">Compromissos da agenda, de 90 dias atrás até um ano à frente. Escolha um para montar a lista de material ou a equipe.</p>' +
         (l.length ? '<div class="list">' + l.map(function (c, k) {
           return '<button class="li" data-k="' + k + '"><div class="mid"><div class="nm">' + esc(nomeEv({ data: c.data, nome: c.titulo })) + '</div><div class="hint">' + dataBR(c.data) +
             (c.hora_inicio ? ' · ' + esc(c.hora_inicio) : '') + (c.local ? ' · ' + esc(c.local) : '') + '</div></div>' +
             (c.evento_id ? '<span class="pill concluido">Já tem lista</span>' : '<span class="pill montando">Criar lista</span>') + '</button>';
-        }).join('') + '</div>' : '<div class="empty">Nenhum compromisso nos últimos 90 dias nem nos próximos 90.</div>');
+        }).join('') + '</div>' : '<div class="empty">Nenhum compromisso na agenda (de 90 dias atrás até um ano à frente).</div>');
       document.querySelectorAll('[data-k]').forEach(function (b) {
         b.onclick = function () {
           var c = l[+b.dataset.k];
@@ -2318,7 +2318,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     }).catch(function (x) { b.disabled = false; toast(x.message); });
   }
 
-  // Escalar equipe sem abrir a lista de material: eventos do app e compromissos da agenda (até 90 dias para trás e para frente).
+  // Escalar equipe sem abrir a lista de material: eventos do app e compromissos da agenda (agenda de 90 dias atrás até um ano à frente).
   // Pedido do usuário (2026-12-15): evento que já passou só sai daqui depois que a equipe for confirmada (escala enviada),
   // aberto no app ou não (ex.: escalar e lançar hora extra depois do evento).
   V.escalaEventos = function () {
@@ -2327,7 +2327,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     header('Escalar equipe', true);
     bar('');
     $('app').innerHTML = '<p class="sub">Monte a equipe de cada evento antes da lista de material. Quem tiver o link do grupo abre a lista de material, mesmo fora da equipe. Para tirar o acesso de alguém, bloqueie a pessoa no cadastro.</p><div id="esl"><div class="loading">Carregando eventos…</div></div><div id="erro" class="err" hidden></div>';
-    proximos(90, 3650).then(function (l) {
+    proximos(366, 3650).then(function (l) {
       if (!$('esl')) return;
       var hj = hoje(), fut = l.filter(function (x) { return x.data >= hj; });
       // Equipe confirmada = escala enviada, ou lista de material fechada com equipe (aí a escala já foi para o Montador).
@@ -2342,7 +2342,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
           '<div style="display:flex;flex:0 0 auto;gap:6px;align-items:center">' + (n ? '<button type="button" class="btn" data-lk="' + k + '">Link</button>' : '') +
           (trava ? '<span class="pill concluido">Escala enviada</span>' : '<button type="button" class="btn primary" data-es="' + k + '">' + (n ? 'Alterar' : 'Escalar') + '</button>') + '</div></div>';
       }
-      $('esl').innerHTML = (fut.length ? '<div class="list">' + fut.map(function (x, k) { return linha(x, k); }).join('') + '</div>' : '<div class="empty">Nenhum evento nos próximos 90 dias.</div>') +
+      $('esl').innerHTML = (fut.length ? '<div class="list">' + fut.map(function (x, k) { return linha(x, k); }).join('') + '</div>' : '<div class="empty">Nenhum evento daqui para frente.</div>') +
         (pas.length ? '<h2 style="margin-top:22px">Já passaram, equipe ainda não confirmada</h2><p class="sub">Ficam aqui até a escala ser enviada. Escale quem trabalhou, lance a hora extra no evento e envie a escala.</p><div class="list">' +
           pas.map(function (x, k) { return linha(x, fut.length + k); }).join('') + '</div>' : '');
       document.querySelectorAll('[data-es]').forEach(function (b) {
