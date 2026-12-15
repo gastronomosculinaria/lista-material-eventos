@@ -219,9 +219,11 @@ function agenda_(agendaLida) {
       return { conta: contaDoApp_(), atual: atual, agendas: lista, erro: erro, acesso: acesso };
     },
     remover: function (id) { var c = cal().getEventById(id); if (c) c.deleteEvent(); },
-    listar: function (dias) {
+    // dias para frente; antes = dias para trás (evento que já passou e não foi aberto no app, ex.: para lançar hora extra)
+    listar: function (dias, antes) {
       var agora = new Date(), ate = new Date(agora.getTime() + dias * 86400000);
-      return cal().getEvents(agora, ate).map(function (e) {
+      var de = antes ? new Date(new Date(agora.getFullYear(), agora.getMonth(), agora.getDate()).getTime() - antes * 86400000) : agora;
+      return cal().getEvents(de, ate).map(function (e) {
         var dia = e.isAllDayEvent();
         return { id: e.getId(), titulo: e.getTitle(), data: Utilities.formatDate(e.getStartTime(), tz, 'yyyy-MM-dd'),
           hora_inicio: dia ? '' : Utilities.formatDate(e.getStartTime(), tz, 'HH:mm'),
