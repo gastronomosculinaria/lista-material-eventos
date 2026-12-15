@@ -95,11 +95,12 @@ var CORE = (function () {
     if (!s) return null;
     if (String(s.pessoa_id).indexOf('ev:') === 0) {
       var ev = porId(db.all('eventos'), s.pessoa_id.slice(3));
-      if (!ev || !naLista(ev, s.nome)) return null;
+      if (!ev) return null;
       if (ev.status === 'concluido' && Date.now() - new Date(ev.concluido_em).getTime() > 3 * 86400000) return null;
-      var pq = naLista(ev, s.nome), eqx = pq.id ? porId(db.all('equipe'), pq.id) : null;
-      if (eqx && eqx.bloqueado === 'sim') return null;
-      return { papel: 'prestador', evento_id: ev.id, nome: s.nome, telefone: s.telefone || '', coord: !!naLista(ev, s.nome).coord };
+      // Versão 28.6: quem tem o link do grupo abre a lista mesmo sem estar na equipe; bloqueado continua de fora
+      var pq = naLista(ev, s.nome);
+      if (bloqueadoNoLink(db, pq, s.nome, s.telefone)) return null;
+      return { papel: 'prestador', evento_id: ev.id, nome: s.nome, telefone: s.telefone || '', coord: !!(pq && pq.coord), fora: !pq };
     }
     if (s.pessoa_id === 'master') return { papel: 'master', nome: 'Master', inventario: true, equipe: true, escala: true, estoque: true };
     var p = porId(db.all('pessoas'), s.pessoa_id);
@@ -376,9 +377,21 @@ var CORE = (function () {
   }
   // O que a pessoa faz no evento. Texto do cadastro só com setores ("Salão/Cozinha/Frete") não é função.
   var SETORES = ['Salão', 'Cozinha', 'Lavagem', 'Frete', 'Barman'];
-  // Frete de cada dia na escala (pedido do usuário, 2026-11-25): o que a pessoa do frete fez, ou o valor combinado.
-  var FRETE = { levou: 'Só levou', levou_buscou: 'Levou e buscou', buscou: 'Só buscou', valor: 'Valor combinado' };
-  function freteTxt(x) { return x && FRETE[x.frete] ? FRETE[x.frete] + (x.frete === 'valor' && x.valor ? ': R$ ' + String(x.valor).replace('.', ',') : '') : ''; }
+  // Frete de cada dia na escala (pedidos do usuário, 2026-11-25 e 2026-12-15): para cada motorista, somente ida,
+  // ida e volta ou somente volta, e o valor combinado quando houver.
+  var FRETE = { ida: 'Somente ida', ida_volta: 'Ida e volta', volta: 'Somente volta' };
+  function freteTxt(x) { return x && (FRETE[x.frete] || x.valor) ? [FRETE[x.frete] || '', x.valor ? 'R$ ' + String(x.valor).replace('.', ',') : ''].filter(Boolean).join(': ') : ''; }
+  // Hora extra do evento (pedido do usuário, 2026-12-15): quem ficou depois do horário e quantas horas.
+  // Aceita "2", "1,5", "1:30", "1h30", "2h", "30min". Devolve horas em decimal (0 se não entendeu).
+  function lerHoras(v) {
+    var t = String(v == null ? '' : v).trim().toLowerCase().replace(/\s+/g, ''), m;
+    if (!t) return 0;
+    if ((m = /^(\d+)min$/.exec(t))) return +m[1] / 60;
+    if ((m = /^(\d+)(?:h|:)(\d{1,2})?(?:min|m)?$/.exec(t))) return +m[1] + (m[2] ? +m[2] / 60 : 0);
+    if ((m = /^(\d+(?:[.,]\d+)?)h?$/.exec(t))) return +m[1].replace(',', '.');
+    return 0;
+  }
+  function horasTxt(h) { h = Math.round(num(h) * 60); var a = Math.floor(h / 60), b = h % 60; return h ? (a ? a + 'h' : '') + (b ? (b < 10 && a ? '0' : '') + b + (a ? '' : 'min') : '') : ''; }
   function soSetor(f) { return /^\s*((Salão|Cozinha|Lavagem|Frete|Barman)\s*\/?\s*)+$/i.test(String(f || '')); }
   function curto(n) { var w = String(n || '').trim().split(/\s+/); return w.length > 2 ? w[0] + ' ' + w[w.length - 1] : w.join(' '); }
   function nomeEscala(x) { return x.nome_escala || curto(x.nome); }
@@ -439,31 +452,48 @@ var CORE = (function () {
     db.all('eventos').forEach(function (ev) {
       if (ev.status === 'concluido') return;
       var l = json(ev.prestadores, []), mudou = false;
+      var he = json(ev.hora_extra, null), heMudou = false;
       l.forEach(function (x) {
         if (x.id !== id) return;
+        if (he && he.pessoas) he.pessoas.forEach(function (h) { if (h.nome === x.nome && h.nome !== d.nome) { h.nome = d.nome; h.apelido = nomeEscala(c); heMudou = true; } });
         if (x.nome !== d.nome) { x.nome = d.nome; mudou = true; }
         if (d.telefone && x.telefone !== d.telefone) { x.telefone = d.telefone; mudou = true; }
         var ap = nomeEscala(c); if (x.apelido !== ap) { x.apelido = ap; mudou = true; }
       });
       if (!mudou) return;
-      db.update('eventos', ev.id, { prestadores: JSON.stringify(l) });
-      if (ev.status !== 'montando' || ev.escala_status === 'enviada') sincEscalas(db, { id: ev.id, nome: ev.nome, data: ev.data, prestadores: JSON.stringify(l) }, ev.escala_por || '');
+      var muda = { prestadores: JSON.stringify(l) }; if (heMudou) muda.hora_extra = JSON.stringify(he);
+      db.update('eventos', ev.id, muda);
+      if (ev.status !== 'montando' || ev.escala_status === 'enviada') sincEscalas(db, { id: ev.id, nome: ev.nome, data: ev.data, prestadores: JSON.stringify(l), hora_extra: heMudou ? muda.hora_extra : ev.hora_extra || '' }, ev.escala_por || '');
     });
   }
   // Aba "escalas" da planilha: uma linha por pessoa do evento; o Montador de Escala lê daqui para montar os pagamentos da semana.
   function sincEscalas(db, ev, por) {
     var prest = ordemNome(json(ev.prestadores, [])), em = agora(), sem = semanaEscala(ev.data);
+    var he = horaExtraDe(ev.hora_extra != null ? ev : porId(db.all('eventos'), ev.id));
     var linhas = prest.map(function (x, i) {
+      var h = he.pessoas.filter(function (y) { return y.nome === x.nome; })[0];
       return { id: ev.id + '-' + i, evento_id: ev.id, semana: sem, data: ev.data, evento: ev.nome, nome: x.apelido || x.nome, secao: x.secao || 'Salão',
         funcao: (soSetor(x.funcao) ? '' : x.funcao) || (x.coord ? 'Maitre' : ''), coordenador: x.coord ? 'sim' : '', enviado_em: em, enviado_por: por,
-        frete: FRETE[x.frete] || '', valor: x.frete === 'valor' ? x.valor || '' : '' };
+        frete: FRETE[x.frete] || '', valor: x.valor || '',
+        hora_extra: h ? String(h.horas) : '' };
     });
     db.removeWhere('escalas', function (r) { return r.evento_id === ev.id; });
     if (!linhas.length) return;
     if (db.insertMany) db.insertMany('escalas', linhas); else linhas.forEach(function (r) { db.insert('escalas', r); });
   }
+  function horaExtraDe(ev) {
+    var o = json(ev && ev.hora_extra, null) || {};
+    return { pessoas: (o.pessoas || []).filter(function (x) { return x && x.nome && num(x.horas) > 0; }), obs: o.obs || '', por: o.por || '', em: o.em || '' };
+  }
   function pixIgual(a, b) { var f = function (v) { return String(v || '').toLowerCase().replace(/[\s.()\-+]/g, ''); }; return f(a) === f(b); }
   function equipeAtiva(db) { return db.all('equipe').filter(function (x) { return x.ativo !== 'nao'; }); }
+  // Bloqueio vale pelo nome na equipe do evento, pelo nome no cadastro ou pelo telefone (últimos 8 dígitos)
+  function bloqueadoNoLink(db, pr, nome, tel) {
+    var x = pr && pr.id ? porId(db.all('equipe'), pr.id) : acharNaEquipe(db, pr ? pr.nome : nome);
+    if (x && x.bloqueado === 'sim') return true;
+    var d = digitos(tel).slice(-8);
+    return !!(d.length === 8 && db.all('equipe').some(function (e) { return e.bloqueado === 'sim' && digitos(e.telefone).slice(-8) === d; }));
+  }
   function acharNaEquipe(db, nome) {
     var alvo = partesNome(nome).join(' ');
     return db.all('equipe').filter(function (x) { return partesNome(x.nome).join(' ') === alvo; })[0] || null;
@@ -554,6 +584,7 @@ var CORE = (function () {
         return { id: e.id, nome: e.nome, data: e.data, local: e.local, status: e.status, obs: e.obs, serie: e.serie || '',
           hora_inicio: e.hora_inicio || '', hora_fim: e.hora_fim || '', na_agenda: !!e.agenda_id,
           carga: s || (conv && conv.coord) ? e.carga || '' : '', descarga: s || (conv && conv.coord) ? e.descarga || '' : '',
+          hora_extra: s || (conv && conv.coord) ? horaExtraDe(e) : null,
           prestadores: ordemNome(json(e.prestadores, [])).map(function (x) { return s ? x : { nome: x.nome, coord: !!x.coord, apelido: x.apelido || curto(x.nome) }; }), chave: s ? e.chave || '' : undefined, criado_por: e.criado_por, concluido_em: e.concluido_em,
           retorno_por: e.retorno_por, escala_status: e.escala_status || '', escala_por: e.escala_por || '', escala_em: e.escala_em || '', prazo_escala: prazoEscala(e.data), separado_por: e.separado_por || '', conferido_saida: e.conferido_saida || '', conferido_retorno: e.conferido_retorno || '',
           lista_estoque: e.lista_estoque === 'sim', chegada_por: e.chegada_por || '', chegada_em: e.chegada_em || '', chegada_status: e.chegada_status || '', chegada_obs: e.chegada_obs || '', chegada_revisao: e.chegada_revisao || '',
@@ -590,18 +621,20 @@ var CORE = (function () {
       if (partesNome(nome).length < 2) falha('Digite seu nome e sobrenome.');
       if (digitos(tel).length < 8) falha('Informe seu telefone com DDD.');
       var pr = naLista(ev, nome);
+      if (bloqueadoNoLink(db, pr, nome, tel)) {
+        log(db, { nome: nome, telefone: tel }, 'Tentou abrir evento estando bloqueado', ev.nome);
+        falha('Seu acesso está bloqueado. Fale com a coordenação.');
+      }
       if (!pr) {
-        log(db, { nome: nome, telefone: tel }, 'Tentou abrir evento sem estar na lista', ev.nome);
-        // guarda no evento para a coordenação ver quem tentou entrar e ainda não está na equipe
+        // Versão 28.6: abre a lista pelo link do grupo mesmo sem estar na equipe.
+        // Fica registrado no evento para a coordenação ver quem abriu e ainda não está na escala.
         var tt = tentativasDe(ev).filter(function (x) { return partesNome(x.nome).join(' ') !== partesNome(nome).join(' '); });
         tt.push({ nome: nome, telefone: tel, em: agora() });
         db.update('eventos', ev.id, { tentativas: JSON.stringify(tt.slice(-20)) });
-        falha('Seu nome ainda não está na equipe deste evento. A coordenação pode estar terminando a escala: espere um pouco e tente de novo, ou avise a coordenação. Confira também se digitou nome e sobrenome.');
-      }
-      var bx = pr.id ? porId(db.all('equipe'), pr.id) : acharNaEquipe(db, pr.nome);
-      if (bx && bx.bloqueado === 'sim') {
-        log(db, { nome: nome, telefone: tel }, 'Tentou abrir evento estando bloqueado', ev.nome);
-        falha('Seu acesso está bloqueado. Fale com a coordenação.');
+        var tk = uid() + uid();
+        db.insert('sessoes', { id: tk, pessoa_id: 'ev:' + ev.id, criado_em: agora(), nome: nome, telefone: tel });
+        log(db, { nome: nome, telefone: tel }, 'Abriu o evento pelo link sem estar na equipe', ev.nome);
+        return { token: tk, evento_id: ev.id, nome: nome, coord: false, fora: true };
       }
       var lista = json(ev.prestadores, []);
       lista.forEach(function (x) { if (x === pr || (x.nome === pr.nome)) x.telefone = tel; });
@@ -978,11 +1011,12 @@ var CORE = (function () {
       var prest = (e.prestadores || []).map(function (x) {
         var o = { id: texto(x.id, 40), nome: texto(x.nome, 120), telefone: texto(x.telefone, 30), secao: SETORES.indexOf(x.secao) >= 0 ? x.secao : 'Salão', funcao: soSetor(x.funcao) ? '' : texto(x.funcao, 60) };
         if (x.coord) o.coord = true;
-        if (o.secao === 'Frete' && FRETE[x.frete]) {
-          o.frete = x.frete;
-          if (x.frete === 'valor') {
-            var v = Math.round(num(String(x.valor || '').replace(',', '.')) * 100) / 100;
-            if (!(v > 0)) falha('Informe o valor combinado do frete de ' + (o.nome || 'quem faz o frete') + '.');
+        if (o.secao === 'Frete') {
+          if (FRETE[x.frete]) o.frete = x.frete;
+          var tv = String(x.valor == null ? '' : x.valor).replace(/[R$\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
+          if (tv) {
+            var v = Math.round(num(tv) * 100) / 100;
+            if (!(v > 0)) falha('Valor combinado do frete de ' + (o.nome || 'quem faz o frete') + ' não entendido: use só números, ex.: 150 ou 150,50.');
             o.valor = String(v);
           }
         }
@@ -1003,7 +1037,7 @@ var CORE = (function () {
       if (e.id) {
         if (!porId(db.all('eventos'), e.id)) falha('Evento não encontrado.');
         db.update('eventos', e.id, dados);
-        log(db, quem, 'Editou evento', nome + ' — prestadores: ' + prest.map(function (x) { return x.nome + ' ' + x.telefone + (x.frete ? ' (frete: ' + freteTxt(x) + ')' : ''); }).join(', '));
+        log(db, quem, 'Editou evento', nome + ' — prestadores: ' + prest.map(function (x) { return x.nome + ' ' + x.telefone + (freteTxt(x) ? ' (frete: ' + freteTxt(x) + ')' : ''); }).join(', '));
         if (antigo.status !== 'montando' || antigo.escala_status === 'enviada') sincEscalas(db, { id: e.id, nome: nome, data: dados.data, prestadores: dados.prestadores }, antigo.escala_por || texto(p.who && p.who.nome, 80));
         sincAgenda(db, e.id, quem);
         return { id: e.id };
@@ -1269,6 +1303,28 @@ var CORE = (function () {
       var c = texto(p.carga, 300), d = texto(p.descarga, 300);
       db.update('eventos', ev.id, { carga: c, descarga: d });
       log(db, quem, 'Informou carga e descarga', ev.nome + ' — carga: ' + (c || '(vazio)') + '; descarga: ' + (d || '(vazio)'));
+      return true;
+    },
+
+    // Hora extra: quem da equipe ficou depois do horário e quantas horas. Master, coordenação ou o coordenador do evento.
+    // Vale também depois do evento e da escala enviada (a hora extra só se sabe no fim). Vai para a aba escalas (coluna hora_extra).
+    salvarHoraExtra: function (db, p, s, quem, conv) {
+      var ev = porId(db.all('eventos'), p.id);
+      if (!ev) falha('Evento não encontrado.');
+      if (!(s && (s.papel === 'master' || s.escala)) && !(conv && conv.coord && conv.evento_id === ev.id)) falha('Só o Master, a coordenação ou o coordenador do evento informa a hora extra.');
+      var prest = json(ev.prestadores, []), vistos = {};
+      var pessoas = (p.pessoas || []).map(function (x) {
+        var pr = prest.filter(function (y) { return y.nome === x.nome; })[0];
+        if (!pr) falha((x.nome || 'Essa pessoa') + ' não está na equipe deste evento. Inclua na escala antes.');
+        if (vistos[pr.nome]) return null; vistos[pr.nome] = 1;
+        var h = lerHoras(x.horas);
+        if (!(h > 0) || h > 24) falha('Informe quantas horas ' + (pr.apelido || curto(pr.nome)) + ' fez a mais (ex.: 2 ou 1h30).');
+        return { nome: pr.nome, apelido: pr.apelido || curto(pr.nome), horas: Math.round(h * 100) / 100 };
+      }).filter(Boolean);
+      var obs = texto(p.obs, 300);
+      db.update('eventos', ev.id, { hora_extra: pessoas.length ? JSON.stringify({ pessoas: pessoas, obs: obs, por: quem.nome, em: agora() }) : '' });
+      log(db, quem, 'Informou hora extra', ev.nome + ' — ' + (pessoas.length ? pessoas.map(function (x) { return x.apelido + ' ' + horasTxt(x.horas); }).join(', ') + (obs ? ' (' + obs + ')' : '') : 'sem hora extra'));
+      if (ev.status !== 'montando' || ev.escala_status === 'enviada') sincEscalas(db, porId(db.all('eventos'), ev.id), ev.escala_por || '');
       return true;
     },
 
@@ -1609,7 +1665,7 @@ var CORE = (function () {
     eventos: ['id', 'nome', 'data', 'local', 'obs', 'prestadores', 'status', 'criado_por', 'criado_em', 'concluido_em', 'retorno_por',
       'hora_inicio', 'hora_fim', 'agenda_id', 'agenda_criado', 'separado_por', 'conferido_saida', 'conferido_retorno', 'chave',
       'escala_status', 'escala_por', 'escala_em', 'carga', 'descarga', 'serie',
-      'lista_estoque', 'chegada_por', 'chegada_em', 'chegada_status', 'chegada_obs', 'chegada_revisao', 'aluguel', 'tentativas'],
+      'lista_estoque', 'chegada_por', 'chegada_em', 'chegada_status', 'chegada_obs', 'chegada_revisao', 'aluguel', 'tentativas', 'hora_extra'],
     evento_itens: ['id', 'evento_id', 'item_id', 'item_nome', 'qtd_saida', 'qtd_retorno', 'justificativa', 'motivo', 'perda', 'perda_por', 'fotos',
       'qtd_extra', 'extra_por', 'extra_em', 'qtd_chegada', 'parcial', 'parcial_chegada', 'contou_chegada', 'contou_retorno'],
     baixas: ['id', 'item_id', 'item_nome', 'qtd', 'motivo', 'evento_id', 'por', 'em', 'custo'],
@@ -1617,7 +1673,7 @@ var CORE = (function () {
     pessoas: ['id', 'nome', 'telefone', 'senha_hash', 'pode_inventario', 'ativo', 'criado_em', 'coordenador', 'escala', 'estoque', 'separa'],
     sessoes: ['id', 'pessoa_id', 'criado_em', 'nome', 'telefone'],
     equipe: ['id', 'nome', 'telefone', 'funcao', 'ativo', 'criado_em', 'rg', 'cpf', 'pix', 'bloqueado', 'motivo_bloqueio', 'bloqueado_por', 'origem', 'revisado', 'atualizado_em', 'nome_escala', 'link_em', 'pix_anterior', 'pendente'],
-    escalas: ['id', 'evento_id', 'semana', 'data', 'evento', 'nome', 'secao', 'funcao', 'coordenador', 'enviado_em', 'enviado_por', 'frete', 'valor'],
+    escalas: ['id', 'evento_id', 'semana', 'data', 'evento', 'nome', 'secao', 'funcao', 'coordenador', 'enviado_em', 'enviado_por', 'frete', 'valor', 'hora_extra'],
     convites: ['id', 'equipe_id', 'para', 'criado_por', 'criado_em', 'usado_em', 'usado_por', 'cancelado'],
     config: ['id', 'valor'],
     log: ['id', 'em', 'nome', 'telefone', 'acao', 'detalhe']
