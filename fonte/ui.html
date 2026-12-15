@@ -364,10 +364,19 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
   function papelTxt(s) { return s.papel === 'master' ? 'Master' : s.estoque ? 'Estoquista' : 'Coordenação'; }
   var FUNCOES = ['Garçom', 'Maître', 'Cozinheiro(a)', 'Auxiliar de cozinha', 'Copeiro(a)', 'Barman', 'Recepção', 'Carregador / Frete', 'Limpeza'];
   // Cadastro completo (RG, CPF, Pix): só a coordenação e o Master, buscado na hora.
-  function fichaCompleta(id, depois) {
+  // Lê a mensagem com os dados que a pessoa mandou no WhatsApp ("NOME COMPLETO ... RG ... CPF ... PIX ... BANCO").
+  function lerDados(t) {
+    t = String(t || '').replace(/[:：]+/g, ':');
+    function pega(re) { var m = re.exec(t); return m ? m[1].replace(/^[\s:.\-]+|[\s]+$/g, '') : ''; }
+    return { nome: pega(/nome(?:\s*completo)?\s*:?\s*([^\n]+)/i), rg: pega(/\bRG\b\s*:?\s*([0-9][0-9.\-\s xX]*[0-9xX])/i),
+      cpf: pega(/\bCPF\b\s*:?\s*([0-9][0-9.\-\s]*[0-9])/i), pix: pega(/\bPIX\b\s*(?:\([^)]*\))?\s*:?\s*([^\n]+)/i),
+      telefone: pega(/(?:telefone|celular|whats(?:app)?|tel)\s*:?\s*([+0-9()\-\s]{8,})/i) };
+  }
+  // pre: dados para começar um cadastro novo (ex.: nome digitado na escala). depois(r) recebe { id } da pessoa salva.
+  function fichaCompleta(id, depois, pre) {
     $('modal').innerHTML = '<div class="modal" id="mbg"><div class="sheet"><div class="loading">Abrindo cadastro…</div></div></div>';
     (id ? api('fichaEquipe', { id: id }) : Promise.resolve(null)).then(function (x) {
-      var novo = !x; x = x || { nome: '', telefone: '', funcao: '', rg: '', cpf: '', pix: '' };
+      var novo = !x; x = x || { nome: (pre && pre.nome) || '', telefone: '', funcao: (pre && pre.funcao) || '', rg: '', cpf: '', pix: '' };
       function campo(i, rot, v, tipo, extra) { return '<label class="f" for="' + i + '">' + rot + '</label><input type="' + (tipo || 'text') + '" id="' + i + '" value="' + esc(v) + '"' + (extra || '') + '>'; }
       $('modal').innerHTML = '<div class="modal" id="mbg"><div class="sheet" role="dialog" aria-label="Cadastro"><h2>' + (novo ? 'Cadastrar pessoa' : esc(x.nome)) + '</h2>' +
         (x.bloqueado ? '<div class="err" style="margin-bottom:10px"><b>Bloqueado(a)</b>: ' + esc(x.motivo) + (x.bloqueado_por ? '<br><small>' + esc(x.bloqueado_por) + '</small>' : '') + '</div>' : '') +
@@ -378,6 +387,8 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
             return '<div><b>' + c[1] + ':</b> ' + esc(x[c[0]] || '(vazio)') + ' → <b>' + esc(x.pendente[c[0]]) + '</b></div>'; }).join('') + '</div>' +
           '<div class="row"><button class="btn primary" id="apv">Aprovar atualização</button><button class="btn" id="rcs">Recusar</button></div></div>' : '') +
         (x.link_em ? '<p class="hint" style="font-size:12px;color:var(--terra);margin:0 0 10px">Cadastro atualizado pela própria pessoa em ' + dataBR(String(x.link_em).slice(0, 10)) + (x.pix_anterior ? '. Pix anterior: ' + esc(x.pix_anterior) : '') + '</p>' : '') +
+        (novo ? '<label class="f" for="cx1">Colar os dados que a pessoa mandou (opcional)</label><textarea id="cx1" rows="3" style="width:100%" placeholder="NOME COMPLETO … RG … CPF … PIX …"></textarea>' +
+          '<p class="hint" style="margin-top:4px">Cole a mensagem do WhatsApp e os campos abaixo se preenchem. Confira antes de salvar.</p>' : '') +
         campo('cn1', 'Nome completo', x.nome) + campo('ce1', 'Nome na escala (como no Montador)', x.nome_escala || '', 'text', ' placeholder="' + esc(curto(x.nome) || 'Ex.: Ana Souza') + '"') + campo('ct1', 'Telefone com DDD', x.telefone, 'tel') +
         campo('cf1', 'Função', x.funcao, 'text', ' list="funcoes"') + '<datalist id="funcoes">' + FUNCOES.map(function (f) { return '<option value="' + f + '">'; }).join('') + '</datalist>' +
         campo('cr1', 'RG', x.rg) + campo('cc1', 'CPF', x.cpf, 'text', ' inputmode="numeric"') + campo('cp1', 'Chave Pix', x.pix) +
@@ -385,7 +396,11 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
         (novo || x.bloqueado ? '' : '<button class="btn" id="clk">Link para atualizar</button>') + (novo || x.fora ? '' : (x.bloqueado ? '<button class="btn" id="cdb">Desbloquear</button>' : '<button class="btn danger" id="cbl">Bloquear</button>') + '<button class="btn" id="crm">Tirar do cadastro</button>') +
         '<button class="btn" id="m-fc">Fechar</button></div></div></div>';
       $('m-fc').onclick = fecharModal;
-      function fim(msg) { return function () { fecharModal(); toast(msg); if (depois) depois(); else render(); }; }
+      function fim(msg) { return function (r) { fecharModal(); toast(msg); if (depois) depois(r); else render(); }; }
+      if ($('cx1')) $('cx1').oninput = function () {
+        var d = lerDados(this.value);
+        [['cn1', d.nome], ['cr1', d.rg], ['cc1', d.cpf], ['cp1', d.pix], ['ct1', d.telefone]].forEach(function (c) { if (c[1]) $(c[0]).value = c[1]; });
+      };
       function salvar(btn, ativo) {
         fazer(btn, api('salvarEquipe', { pessoa: { id: x.id, nome: $('cn1').value, nome_escala: $('ce1').value, telefone: $('ct1').value, funcao: $('cf1').value, rg: $('cr1').value, cpf: $('cc1').value, pix: $('cp1').value, ativo: ativo, revisado: true } }), fim(!ativo ? 'Tirado do cadastro' : x.fora ? 'Voltou ao cadastro' : 'Cadastro salvo'));
       }
@@ -579,9 +594,13 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     $('troca').onclick = function (e) { e.preventDefault(); api('sair').catch(function () {}); sairDeTudo(); render(); };
   };
 
-  // Compromissos da agenda que não entram sozinhos nas listas (pedido do usuário, 2026-12-15): degustação, reunião e VT (visita técnica).
+  // Compromissos da agenda que não entram sozinhos nas listas (pedido do usuário, 2026-12-15): reunião, VT (visita técnica)
+  // e degustação na sede (título ou local com "sede"). Degustação fora da empresa (ex.: Verde Vila) entra.
   // Continuam em "Puxar da agenda" para quem quiser abrir um deles no app.
-  function soAgenda(c) { return /degust|reuni[aã]o|\bvts?\b|visita\s*t[ée]cnica/i.test(String(c && c.titulo || '')); }
+  function soAgenda(c) {
+    var t = String(c && c.titulo || ''), onde = t + ' ' + String(c && c.local || '');
+    return /reuni[aã]o|\bvts?\b|\bvisita\b/i.test(t) || (/degust/i.test(t) && /\bsede\b/i.test(onde));
+  }
   function maisDias(n) { var d = new Date(hoje() + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
   // Eventos de hoje-antes até hoje+dias: os do app e os da agenda que ainda não foram abertos aqui.
   function proximos(dias, antes) {
@@ -1216,7 +1235,18 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
         if (x.bloqueado) return '<div class="li static"><div class="mid"><div class="nm">' + esc(x.escala) + '</div><div class="hint" style="color:var(--bad)">Bloqueado: ' + esc(x.motivo) + '</div></div></div>';
         if (ja[x.id]) return '<div class="li static"><div class="mid"><div class="nm">' + esc(x.escala) + '</div>' + hint + '</div><button type="button" class="btn" data-rt="' + x.id + '" style="color:var(--bad)">Retirar</button></div>';
         return '<button type="button" class="li" data-pe="' + x.id + '"><div class="mid"><div class="nm">' + esc(x.escala) + '</div>' + hint + '</div><span class="btn primary">+ Incluir</span></button>';
-      }).join('') : '<p class="hint">Ninguém com esse nome no cadastro. Pessoa nova: mande o <b>link de cadastro</b> (Equipe de eventos).</p>';
+      }).join('') : '<p class="hint">Ninguém com esse nome no cadastro.</p><button type="button" class="btn primary" id="pnv">+ Cadastrar pessoa nova e incluir</button>' +
+        '<p class="hint" style="margin-top:6px">Precisa de nome completo, RG, CPF e Pix. Dá para colar a mensagem que a pessoa mandou no WhatsApp.</p>';
+      // Pessoa nova na hora de escalar (pedido do usuário, 2026-12-15): cadastra e já entra na equipe do evento.
+      if ($('pnv')) $('pnv').onclick = function () {
+        var dig = $('pq').value.trim();
+        fichaCompleta(null, function (r) {
+          eq = S.data.equipe || [];
+          var x = r && doCad(r.id);
+          if (x && !prest.some(function (p) { return p.id === x.id; })) { incluir(x); S.p.prest = prest; mudou(); toast(x.escala + ' cadastrado(a) e incluído(a)'); }
+          $('pq').value = ''; linhas(); achar();
+        }, { nome: dig.split(/\s+/).length > 1 ? dig : '' });
+      };
       document.querySelectorAll('[data-pe]').forEach(function (b) {
         b.onclick = function () {
           var x = doCad(b.dataset.pe);
