@@ -549,7 +549,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     }
     h += '</div>';
     h += '<h2>Eventos dos próximos 7 dias</h2><div id="agh"><div class="loading">Carregando eventos…</div></div><p style="margin-top:10px"><a href="#" id="vpe">Ver próximos eventos (30 dias) ›</a></p>';
-    h += '<p class="hint" style="margin-top:22px">Não é ' + esc(S.who.nome) + '? <a href="#" id="troca">Trocar de pessoa</a></p><p class="hint" style="font-size:12px">Versão 28.8 • Gastrônomos</p>';
+    h += '<p class="hint" style="margin-top:22px">Não é ' + esc(S.who.nome) + '? <a href="#" id="troca">Trocar de pessoa</a></p><p class="hint" style="font-size:12px">Versão 28.9 • Gastrônomos</p>';
     if (d.masterPadrao) h = '<div class="err">A senha master ainda é a inicial. Troque em <b>Equipe e senhas</b>.</div>' + h;
     var np = (d.perdas || []).length;
     if (s.estoque && (!d.ultimaContagem || String(d.ultimaContagem.em).slice(0, 7) !== hoje().slice(0, 7)))
@@ -1051,29 +1051,33 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     var s = sess();
     header('Eventos', true);
     bar(s && (s.estoque || s.escala) ? (S.data.agenda ? '<button class="btn' + (s.papel === 'master' ? '' : ' primary') + '" id="dag">' + (s.papel === 'master' ? 'Puxar da agenda' : 'Abrir da agenda') + '</button>' : '') + (s.papel === 'master' ? '<button class="btn primary" id="novo">+ Novo evento</button>' : '') : '');
-    var evs = S.data.eventos.slice().sort(function (a, b) {
-      var oa = a.status === 'concluido' ? 1 : 0, ob = b.status === 'concluido' ? 1 : 0;
-      return oa - ob || (oa ? String(b.data).localeCompare(a.data) : String(a.data).localeCompare(b.data));
-    });
-    $('app').innerHTML = evs.length ? '<div class="list">' + evs.map(function (e) {
-      var pecas = e.linhas.reduce(function (t, l) { return t + tot(l); }, 0);
-      var falta = e.status === 'concluido' && e.linhas.some(function (l) { return l.qtd_retorno < tot(l); });
-      return '<button class="li" data-ev="' + e.id + '"><div class="mid"><div class="nm">' + esc(nomeEv(e)) + '</div><div class="hint">' + (e.local ? esc(e.local) + ' · ' : '') + pecas + ' peças</div></div>' +
-        '<span class="pill ' + (falta ? 'falta' : e.status) + '">' + (falta ? 'Retornado · com faltas' : statusTxt(e)) + '</span></button>';
-    }).join('') + '</div>' : '<div class="empty">Nenhum evento com lista de material ainda.' + (s ? '<br>Escolha um compromisso da agenda abaixo ou toque em “Novo evento”.' : '<br>O estoquista cria os eventos na Área da equipe.') + '</div>';
-    if (s && (s.estoque || s.escala) && S.data.agenda) $('app').innerHTML += '<h2>Na sua agenda</h2><p class="sub">Dos últimos 90 dias aos próximos 90, ainda não abertos aqui.</p><div id="agl"><div class="loading">Lendo sua Agenda Google…</div></div>';
-    document.querySelectorAll('[data-ev]').forEach(function (b) { b.onclick = function () { ir('evento', { id: b.dataset.ev }); }; });
+    // Pedido do usuário (2026-12-15): a lista mostra todos os eventos, os do app e os da agenda ainda não abertos aqui, juntos e em ordem de data.
+    var agenda = null, agErro = '';
+    function desenhar() {
+      var itens = S.data.eventos.map(function (e) { return { data: String(e.data || ''), fim: e.status === 'concluido', ev: e }; });
+      (agenda || []).forEach(function (c) { itens.push({ data: String(c.data || ''), fim: false, c: c }); });
+      itens.sort(function (a, b) { return (a.fim ? 1 : 0) - (b.fim ? 1 : 0) || (a.fim ? b.data.localeCompare(a.data) : a.data.localeCompare(b.data)); });
+      $('app').innerHTML = (itens.length ? '<div class="list">' + itens.map(function (x, k) {
+        var e = x.ev, c = x.c;
+        if (c) return '<button class="li" data-ak="' + k + '"><div class="mid"><div class="nm">' + esc(nomeEv({ data: c.data, nome: c.titulo })) + '</div><div class="hint">' +
+          (c.hora_inicio ? esc(c.hora_inicio) + ' · ' : '') + (c.local ? esc(c.local) + ' · ' : '') + 'Na agenda, ainda não aberto aqui</div></div><span class="pill montando">' + (s.estoque ? 'Criar lista' : 'Abrir') + '</span></button>';
+        var pecas = e.linhas.reduce(function (t, l) { return t + tot(l); }, 0);
+        var falta = e.status === 'concluido' && e.linhas.some(function (l) { return l.qtd_retorno < tot(l); });
+        return '<button class="li" data-ev="' + e.id + '"><div class="mid"><div class="nm">' + esc(nomeEv(e)) + '</div><div class="hint">' + (e.local ? esc(e.local) + ' · ' : '') + pecas + ' peças</div></div>' +
+          '<span class="pill ' + (falta ? 'falta' : e.status) + '">' + (falta ? 'Retornado · com faltas' : statusTxt(e)) + '</span></button>';
+      }).join('') + '</div>' : '<div class="empty">Nenhum evento ainda.' + (s ? '<br>Toque em “Novo evento” ou puxe da agenda.' : '<br>O estoquista cria os eventos na Área da equipe.') + '</div>') +
+        (agenda === null && temAgenda ? '<p class="hint" style="margin-top:10px">Lendo os eventos da Agenda Google…</p>' : '') + (agErro ? '<div style="margin-top:10px">' + agErro + '</div>' : '');
+      document.querySelectorAll('[data-ev]').forEach(function (b) { b.onclick = function () { ir('evento', { id: b.dataset.ev }); }; });
+      document.querySelectorAll('[data-ak]').forEach(function (b) { b.onclick = function () { daAgenda(itens[+b.dataset.ak].c, b); }; });
+    }
+    var temAgenda = !!(s && (s.estoque || s.escala) && S.data.agenda);
+    desenhar();
     if ($('novo')) $('novo').onclick = function () { ir('eventoForm', {}); };
     if ($('dag')) $('dag').onclick = function () { ir('agenda'); };
-    if ($('agl')) api('listarAgenda').then(function (l) {
-      if (!$('agl')) return;
-      l = l.filter(function (c) { return !c.evento_id; });
-      $('agl').innerHTML = l.length ? '<div class="list">' + l.map(function (c, k) {
-        return '<button class="li" data-ak="' + k + '"><div class="mid"><div class="nm">' + esc(nomeEv({ data: c.data, nome: c.titulo })) + '</div><div class="hint">' + dataBR(c.data) +
-          (c.hora_inicio ? ' · ' + esc(c.hora_inicio) : '') + (c.local ? ' · ' + esc(c.local) : '') + '</div></div><span class="pill montando">' + (s.estoque ? 'Criar lista' : 'Abrir') + '</span></button>';
-      }).join('') + '</div>' : '<div class="empty">Nenhum compromisso novo na agenda (últimos 90 dias e próximos 90).</div>';
-      document.querySelectorAll('[data-ak]').forEach(function (b) { b.onclick = function () { daAgenda(l[+b.dataset.ak], b); }; });
-    }).catch(function (e) { if ($('agl')) $('agl').innerHTML = erroAgenda(e); });
+    if (temAgenda) api('listarAgenda').then(function (l) {
+      if (S.view !== 'eventos') return;
+      agenda = l.filter(function (c) { return !c.evento_id; }); desenhar();
+    }).catch(function (e) { if (S.view !== 'eventos') return; agenda = []; agErro = erroAgenda(e); desenhar(); });
   };
 
   function erroAgenda(e) {
