@@ -580,9 +580,9 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
   };
 
   function maisDias(n) { var d = new Date(hoje() + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
-  // Eventos de hoje até hoje+dias: os do app e os da agenda que ainda não foram abertos aqui.
-  function proximos(dias) {
-    var ini = hoje(), fim = maisDias(dias), s = sess();
+  // Eventos de hoje-antes até hoje+dias: os do app e os da agenda que ainda não foram abertos aqui.
+  function proximos(dias, antes) {
+    var ini = antes ? maisDias(-antes) : hoje(), fim = maisDias(dias), s = sess();
     var dentro = function (d) { d = String(d || '').slice(0, 10); return d >= ini && d <= fim; };
     var l = S.data.eventos.filter(function (e) { return dentro(e.data); }).map(function (e) {
       return { titulo: nomeEv(e), data: String(e.data).slice(0, 10), hora_inicio: e.hora_inicio, local: e.local, ev: e };
@@ -1061,7 +1061,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
       return '<button class="li" data-ev="' + e.id + '"><div class="mid"><div class="nm">' + esc(nomeEv(e)) + '</div><div class="hint">' + (e.local ? esc(e.local) + ' · ' : '') + pecas + ' peças</div></div>' +
         '<span class="pill ' + (falta ? 'falta' : e.status) + '">' + (falta ? 'Retornado · com faltas' : statusTxt(e)) + '</span></button>';
     }).join('') + '</div>' : '<div class="empty">Nenhum evento com lista de material ainda.' + (s ? '<br>Escolha um compromisso da agenda abaixo ou toque em “Novo evento”.' : '<br>O estoquista cria os eventos na Área da equipe.') + '</div>';
-    if (s && (s.estoque || s.escala) && S.data.agenda) $('app').innerHTML += '<h2>Na sua agenda</h2><p class="sub">Dos últimos 15 dias aos próximos 90, ainda não abertos aqui.</p><div id="agl"><div class="loading">Lendo sua Agenda Google…</div></div>';
+    if (s && (s.estoque || s.escala) && S.data.agenda) $('app').innerHTML += '<h2>Na sua agenda</h2><p class="sub">Dos últimos 90 dias aos próximos 90, ainda não abertos aqui.</p><div id="agl"><div class="loading">Lendo sua Agenda Google…</div></div>';
     document.querySelectorAll('[data-ev]').forEach(function (b) { b.onclick = function () { ir('evento', { id: b.dataset.ev }); }; });
     if ($('novo')) $('novo').onclick = function () { ir('eventoForm', {}); };
     if ($('dag')) $('dag').onclick = function () { ir('agenda'); };
@@ -1071,7 +1071,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
       $('agl').innerHTML = l.length ? '<div class="list">' + l.map(function (c, k) {
         return '<button class="li" data-ak="' + k + '"><div class="mid"><div class="nm">' + esc(nomeEv({ data: c.data, nome: c.titulo })) + '</div><div class="hint">' + dataBR(c.data) +
           (c.hora_inicio ? ' · ' + esc(c.hora_inicio) : '') + (c.local ? ' · ' + esc(c.local) : '') + '</div></div><span class="pill montando">' + (s.estoque ? 'Criar lista' : 'Abrir') + '</span></button>';
-      }).join('') + '</div>' : '<div class="empty">Nenhum compromisso novo na agenda (últimos 15 dias e próximos 90).</div>';
+      }).join('') + '</div>' : '<div class="empty">Nenhum compromisso novo na agenda (últimos 90 dias e próximos 90).</div>';
       document.querySelectorAll('[data-ak]').forEach(function (b) { b.onclick = function () { daAgenda(l[+b.dataset.ak], b); }; });
     }).catch(function (e) { if ($('agl')) $('agl').innerHTML = erroAgenda(e); });
   };
@@ -1088,12 +1088,12 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     bar('');
     $('app').innerHTML = '<div class="loading">Lendo sua Agenda Google…</div>';
     api('listarAgenda').then(function (l) {
-      $('app').innerHTML = '<p class="sub">Compromissos dos últimos 15 dias e dos próximos 90. Escolha um para montar a lista de material ou a equipe.</p>' +
+      $('app').innerHTML = '<p class="sub">Compromissos dos últimos 90 dias e dos próximos 90. Escolha um para montar a lista de material ou a equipe.</p>' +
         (l.length ? '<div class="list">' + l.map(function (c, k) {
           return '<button class="li" data-k="' + k + '"><div class="mid"><div class="nm">' + esc(nomeEv({ data: c.data, nome: c.titulo })) + '</div><div class="hint">' + dataBR(c.data) +
             (c.hora_inicio ? ' · ' + esc(c.hora_inicio) : '') + (c.local ? ' · ' + esc(c.local) : '') + '</div></div>' +
             (c.evento_id ? '<span class="pill concluido">Já tem lista</span>' : '<span class="pill montando">Criar lista</span>') + '</button>';
-        }).join('') + '</div>' : '<div class="empty">Nenhum compromisso nos últimos 15 dias nem nos próximos 90.</div>');
+        }).join('') + '</div>' : '<div class="empty">Nenhum compromisso nos últimos 90 dias nem nos próximos 90.</div>');
       document.querySelectorAll('[data-k]').forEach(function (b) {
         b.onclick = function () {
           var c = l[+b.dataset.k];
@@ -2314,23 +2314,33 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     }).catch(function (x) { b.disabled = false; toast(x.message); });
   }
 
-  // Escalar equipe sem abrir a lista de material: eventos do app e compromissos da agenda dos próximos 90 dias.
+  // Escalar equipe sem abrir a lista de material: eventos do app e compromissos da agenda (até 90 dias para trás e para frente).
+  // Pedido do usuário (2026-12-15): evento que já passou só sai daqui depois que a equipe for confirmada (escala enviada),
+  // aberto no app ou não (ex.: escalar e lançar hora extra depois do evento).
   V.escalaEventos = function () {
     var s = sess();
     if (!s || !s.escala) { inicio(); return; }
     header('Escalar equipe', true);
     bar('');
     $('app').innerHTML = '<p class="sub">Monte a equipe de cada evento antes da lista de material. Quem tiver o link do grupo abre a lista de material, mesmo fora da equipe. Para tirar o acesso de alguém, bloqueie a pessoa no cadastro.</p><div id="esl"><div class="loading">Carregando eventos…</div></div><div id="erro" class="err" hidden></div>';
-    proximos(90).then(function (l) {
+    proximos(90, 3650).then(function (l) {
       if (!$('esl')) return;
-      $('esl').innerHTML = l.length ? '<div class="list">' + l.map(function (x, k) {
+      var hj = hoje(), fut = l.filter(function (x) { return x.data >= hj; });
+      // Equipe confirmada = escala enviada, ou lista de material fechada com equipe (aí a escala já foi para o Montador).
+      var confirmada = function (e) { return e && (e.escala_status === 'enviada' || (e.status !== 'montando' && e.prestadores.length)); };
+      var pas = l.filter(function (x) { return x.data < hj && !confirmada(x.ev); }).reverse();
+      l = fut.concat(pas);
+      function linha(x, k) {
         var e = x.ev, n = e ? e.prestadores.length : 0, trava = e && e.escala_status === 'enviada' && s.papel !== 'master';
         return '<div class="li static" style="flex-wrap:wrap;gap:8px"><div class="mid" style="flex:1 1 60%"><div class="nm">' + esc(x.titulo || '(sem título)') + '</div><div class="hint">' +
           (x.hora_inicio ? esc(x.hora_inicio) : '') + (x.local ? ' · ' + esc(x.local) : '') + '</div>' +
           '<div class="hint"' + (n ? '' : ' style="color:var(--terra)"') + '>' + (n ? 'Equipe: ' + n + (n > 1 ? ' pessoas' : ' pessoa') : 'Sem equipe ainda') + (e ? '' : ' · sem lista de material') + '</div></div>' +
           '<div style="display:flex;flex:0 0 auto;gap:6px;align-items:center">' + (n ? '<button type="button" class="btn" data-lk="' + k + '">Link</button>' : '') +
           (trava ? '<span class="pill concluido">Escala enviada</span>' : '<button type="button" class="btn primary" data-es="' + k + '">' + (n ? 'Alterar' : 'Escalar') + '</button>') + '</div></div>';
-      }).join('') + '</div>' : '<div class="empty">Nenhum evento nos próximos 90 dias.</div>';
+      }
+      $('esl').innerHTML = (fut.length ? '<div class="list">' + fut.map(function (x, k) { return linha(x, k); }).join('') + '</div>' : '<div class="empty">Nenhum evento nos próximos 90 dias.</div>') +
+        (pas.length ? '<h2 style="margin-top:22px">Já passaram, equipe ainda não confirmada</h2><p class="sub">Ficam aqui até a escala ser enviada. Escale quem trabalhou, lance a hora extra no evento e envie a escala.</p><div class="list">' +
+          pas.map(function (x, k) { return linha(x, fut.length + k); }).join('') + '</div>' : '');
       document.querySelectorAll('[data-es]').forEach(function (b) {
         b.onclick = function () { var x = l[+b.dataset.es]; ir('escalar', x.ev ? { id: x.ev.id } : { agenda: x.c }); };
       });
