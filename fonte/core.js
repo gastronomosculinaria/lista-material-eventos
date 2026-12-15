@@ -1600,7 +1600,7 @@ var CORE = (function () {
       if (!db.agenda) falha('A Agenda não está ligada.');
       var usados = {};
       db.all('eventos').forEach(function (e) { if (e.agenda_id) usados[e.agenda_id] = e.id; });
-      return db.agenda.listar(90).map(function (c) { c.evento_id = usados[c.id] || ''; return c; });
+      return db.agenda.listar(366, 90).map(function (c) { c.evento_id = usados[c.id] || ''; return c; });
     },
 
     infoAgenda: function (db, p, s) {
