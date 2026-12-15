@@ -1585,7 +1585,7 @@ var CORE = (function () {
       if (!db.agenda) falha('A Agenda não está ligada.');
       var usados = {};
       db.all('eventos').forEach(function (e) { if (e.agenda_id) usados[e.agenda_id] = e.id; });
-      return db.agenda.listar(90).map(function (c) { c.evento_id = usados[c.id] || ''; return c; });
+      return db.agenda.listar(90, 90).map(function (c) { c.evento_id = usados[c.id] || ''; return c; });
     },
 
     infoAgenda: function (db, p, s) {
@@ -1888,9 +1888,11 @@ function agenda_(agendaLida) {
       return { conta: contaDoApp_(), atual: atual, agendas: lista, erro: erro, acesso: acesso };
     },
     remover: function (id) { var c = cal().getEventById(id); if (c) c.deleteEvent(); },
-    listar: function (dias) {
+    // dias para frente; antes = dias para trás (evento que já passou e não foi aberto no app, ex.: para lançar hora extra)
+    listar: function (dias, antes) {
       var agora = new Date(), ate = new Date(agora.getTime() + dias * 86400000);
-      return cal().getEvents(agora, ate).map(function (e) {
+      var de = antes ? new Date(new Date(agora.getFullYear(), agora.getMonth(), agora.getDate()).getTime() - antes * 86400000) : agora;
+      return cal().getEvents(de, ate).map(function (e) {
         var dia = e.isAllDayEvent();
         return { id: e.getId(), titulo: e.getTitle(), data: Utilities.formatDate(e.getStartTime(), tz, 'yyyy-MM-dd'),
           hora_inicio: dia ? '' : Utilities.formatDate(e.getStartTime(), tz, 'HH:mm'),
