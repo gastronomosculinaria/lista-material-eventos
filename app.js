@@ -377,6 +377,10 @@ var CORE = (function () {
   }
   // O que a pessoa faz no evento. Texto do cadastro só com setores ("Salão/Cozinha/Frete") não é função.
   var SETORES = ['Salão', 'Cozinha', 'Lavagem', 'Frete', 'Barman'];
+  // Frete de cada dia na escala (pedidos do usuário, 2026-11-25 e 2026-12-15): para cada motorista, somente ida,
+  // ida e volta ou somente volta, e o valor combinado quando houver.
+  var FRETE = { ida: 'Somente ida', ida_volta: 'Ida e volta', volta: 'Somente volta' };
+  function freteTxt(x) { return x && (FRETE[x.frete] || x.valor) ? [FRETE[x.frete] || '', x.valor ? 'R$ ' + String(x.valor).replace('.', ',') : ''].filter(Boolean).join(': ') : ''; }
   // Hora extra do evento (pedido do usuário, 2026-12-15): quem ficou depois do horário e quantas horas.
   // Aceita "2", "1,5", "1:30", "1h30", "2h", "30min". Devolve horas em decimal (0 se não entendeu).
   function lerHoras(v) {
@@ -470,6 +474,7 @@ var CORE = (function () {
       var h = he.pessoas.filter(function (y) { return y.nome === x.nome; })[0];
       return { id: ev.id + '-' + i, evento_id: ev.id, semana: sem, data: ev.data, evento: ev.nome, nome: x.apelido || x.nome, secao: x.secao || 'Salão',
         funcao: (soSetor(x.funcao) ? '' : x.funcao) || (x.coord ? 'Maitre' : ''), coordenador: x.coord ? 'sim' : '', enviado_em: em, enviado_por: por,
+        frete: FRETE[x.frete] || '', valor: x.valor || '',
         hora_extra: h ? String(h.horas) : '' };
     });
     db.removeWhere('escalas', function (r) { return r.evento_id === ev.id; });
@@ -1005,7 +1010,17 @@ var CORE = (function () {
       var podeEquipe = s.escala && (!antigo || antigo.escala_status !== 'enviada' || s.papel === 'master');
       var prest = (e.prestadores || []).map(function (x) {
         var o = { id: texto(x.id, 40), nome: texto(x.nome, 120), telefone: texto(x.telefone, 30), secao: SETORES.indexOf(x.secao) >= 0 ? x.secao : 'Salão', funcao: soSetor(x.funcao) ? '' : texto(x.funcao, 60) };
-        if (x.coord) o.coord = true; return o;
+        if (x.coord) o.coord = true;
+        if (o.secao === 'Frete') {
+          if (FRETE[x.frete]) o.frete = x.frete;
+          var tv = String(x.valor == null ? '' : x.valor).replace(/[R$\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
+          if (tv) {
+            var v = Math.round(num(tv) * 100) / 100;
+            if (!(v > 0)) falha('Valor combinado do frete de ' + (o.nome || 'quem faz o frete') + ' não entendido: use só números, ex.: 150 ou 150,50.');
+            o.valor = String(v);
+          }
+        }
+        return o;
       }).filter(function (x) { return x.nome; });
       if (!podeEquipe) prest = antigo ? json(antigo.prestadores, []) : [];
       if (podeEquipe) prest.forEach(function (x) {
@@ -1022,7 +1037,7 @@ var CORE = (function () {
       if (e.id) {
         if (!porId(db.all('eventos'), e.id)) falha('Evento não encontrado.');
         db.update('eventos', e.id, dados);
-        log(db, quem, 'Editou evento', nome + ' — prestadores: ' + prest.map(function (x) { return x.nome + ' ' + x.telefone; }).join(', '));
+        log(db, quem, 'Editou evento', nome + ' — prestadores: ' + prest.map(function (x) { return x.nome + ' ' + x.telefone + (freteTxt(x) ? ' (frete: ' + freteTxt(x) + ')' : ''); }).join(', '));
         if (antigo.status !== 'montando' || antigo.escala_status === 'enviada') sincEscalas(db, { id: e.id, nome: nome, data: dados.data, prestadores: dados.prestadores }, antigo.escala_por || texto(p.who && p.who.nome, 80));
         sincAgenda(db, e.id, quem);
         return { id: e.id };
