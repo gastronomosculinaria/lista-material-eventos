@@ -2383,9 +2383,21 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     if (!s || !s.escala) { inicio(); return; }
     header('Escalar equipe', true);
     bar('');
-    $('app').innerHTML = '<p class="sub">Monte a equipe de cada evento antes da lista de material. Quem tiver o link do grupo abre a lista de material, mesmo fora da equipe. Para tirar o acesso de alguém, bloqueie a pessoa no cadastro.</p><div id="esl"><div class="loading">Carregando eventos…</div></div><div id="erro" class="err" hidden></div>';
-    proximos(366, 3650).then(function (l) {
+    $('app').innerHTML = '<p class="sub">Monte a equipe de cada evento antes da lista de material. Quem tiver o link do grupo abre a lista de material, mesmo fora da equipe. Para tirar o acesso de alguém, bloqueie a pessoa no cadastro.</p>' +
+      '<div class="search" style="margin-bottom:10px"><input type="text" id="esq" placeholder="Procurar evento (nome, local ou data)…" value="' + esc(S.p.q || '') + '" autocomplete="off" aria-label="Procurar evento"></div>' +
+      '<div id="esl"><div class="loading">Carregando eventos…</div></div><div id="erro" class="err" hidden></div>';
+    // Versão 29.1 (pedido do usuário, 2026-12-16): campo para procurar o evento; a lista vai até um ano à frente
+    // e os que já passaram ficam no fim, então sem procurar eles pareciam não aparecer.
+    proximos(366, 3650).then(function (todos) {
       if (!$('esl')) return;
+      $('esq').oninput = function () { S.p.q = this.value; desenhar(); };
+      desenhar();
+      function desenhar() {
+      var ws = sem(S.p.q || '').split(/\s+/).filter(Boolean);
+      var l = !ws.length ? todos : todos.filter(function (x) {
+        var alvo = sem([x.titulo, x.local, dataBR(x.data), x.data].join(' '));
+        return ws.every(function (w) { return alvo.indexOf(w) >= 0; });
+      });
       var hj = hoje(), fut = l.filter(function (x) { return x.data >= hj; });
       // Equipe confirmada = escala enviada, ou lista de material fechada com equipe (aí a escala já foi para o Montador).
       var confirmada = function (e) { return e && (e.escala_status === 'enviada' || (e.status !== 'montando' && e.prestadores.length)); };
@@ -2399,13 +2411,14 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
           '<div style="display:flex;flex:0 0 auto;gap:6px;align-items:center">' + (n ? '<button type="button" class="btn" data-lk="' + k + '">Link</button>' : '') +
           (trava ? '<span class="pill concluido">Escala enviada</span>' : '<button type="button" class="btn primary" data-es="' + k + '">' + (n ? 'Alterar' : 'Escalar') + '</button>') + '</div></div>';
       }
-      $('esl').innerHTML = (fut.length ? '<div class="list">' + fut.map(function (x, k) { return linha(x, k); }).join('') + '</div>' : '<div class="empty">Nenhum evento daqui para frente.</div>') +
+      $('esl').innerHTML = (fut.length ? '<div class="list">' + fut.map(function (x, k) { return linha(x, k); }).join('') + '</div>' : '<div class="empty">' + (ws.length ? 'Nenhum evento daqui para frente com “' + esc(S.p.q) + '”.' : 'Nenhum evento daqui para frente.') + '</div>') +
         (pas.length ? '<h2 style="margin-top:22px">Já passaram, equipe ainda não confirmada</h2><p class="sub">Ficam aqui até a escala ser enviada. Escale quem trabalhou, lance a hora extra no evento e envie a escala.</p><div class="list">' +
           pas.map(function (x, k) { return linha(x, fut.length + k); }).join('') + '</div>' : '');
       document.querySelectorAll('[data-es]').forEach(function (b) {
         b.onclick = function () { var x = l[+b.dataset.es]; ir('escalar', x.ev ? { id: x.ev.id } : { agenda: x.c }); };
       });
       document.querySelectorAll('[data-lk]').forEach(function (b) { b.onclick = function () { linkGrupo(l[+b.dataset.lk].ev, b); }; });
+      }
     }).catch(function (e) { if ($('esl')) $('esl').innerHTML = erroAgenda(e); });
   };
 
