@@ -566,7 +566,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     }
     h += '</div>';
     h += '<h2>Eventos dos próximos 7 dias</h2><div id="agh"><div class="loading">Carregando eventos…</div></div><p style="margin-top:10px"><a href="#" id="vpe">Ver próximos eventos (30 dias) ›</a></p>';
-    h += '<p class="hint" style="margin-top:22px">Não é ' + esc(S.who.nome) + '? <a href="#" id="troca">Trocar de pessoa</a></p><p class="hint" style="font-size:12px">Versão 29.0 • Gastrônomos</p>';
+    h += '<p class="hint" style="margin-top:22px">Não é ' + esc(S.who.nome) + '? <a href="#" id="troca">Trocar de pessoa</a></p><p class="hint" style="font-size:12px">Versão 29.1 • Gastrônomos</p>';
     if (d.masterPadrao) h = '<div class="err">A senha master ainda é a inicial. Troque em <b>Equipe e senhas</b>.</div>' + h;
     var np = (d.perdas || []).length;
     if (s.estoque && (!d.ultimaContagem || String(d.ultimaContagem.em).slice(0, 7) !== hoje().slice(0, 7)))
@@ -1075,21 +1075,38 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     var s = sess();
     header('Eventos', true);
     bar(s && (s.estoque || s.escala) ? (S.data.agenda ? '<button class="btn' + (s.papel === 'master' ? '' : ' primary') + '" id="dag">' + (s.papel === 'master' ? 'Puxar da agenda' : 'Abrir da agenda') + '</button>' : '') + (s.papel === 'master' ? '<button class="btn primary" id="novo">+ Novo evento</button>' : '') : '');
-    // Pedido do usuário (2026-12-15): a lista mostra todos os eventos, os do app e os da agenda ainda não abertos aqui, juntos e em ordem de data.
-    var agenda = null, agErro = '';
+    // Pedido do usuário (2026-12-15): a lista mostra todos os eventos, os do app e os da agenda ainda não abertos aqui.
+    // Versão 29.1 (pedido do usuário, 2026-12-16): ordem de calendário, sem misturar dias. Primeiro "Hoje e próximos"
+    // (do mais perto para o mais longe), depois "Anteriores" (do mais recente para o mais antigo); no mesmo dia, por horário
+    // e nome. Campo para digitar e procurar um evento pelo nome, local, data (dd/mm) ou situação.
+    var agenda = null, agErro = '', q = S.p.q || '';
+    $('app').innerHTML = '<div class="search" style="margin-bottom:10px"><input type="text" id="evq" placeholder="Procurar evento (nome, local ou data)…" value="' + esc(q) + '" autocomplete="off" aria-label="Procurar evento"></div><div id="evl"></div>';
+    $('evq').oninput = function () { q = S.p.q = this.value; desenhar(); };
     function desenhar() {
-      var itens = S.data.eventos.map(function (e) { return { data: String(e.data || ''), fim: e.status === 'concluido', ev: e }; });
-      (agenda || []).forEach(function (c) { itens.push({ data: String(c.data || ''), fim: false, c: c }); });
-      itens.sort(function (a, b) { return (a.fim ? 1 : 0) - (b.fim ? 1 : 0) || (a.fim ? b.data.localeCompare(a.data) : a.data.localeCompare(b.data)); });
-      $('app').innerHTML = (itens.length ? '<div class="list">' + itens.map(function (x, k) {
+      var hj = hoje(), ws = sem(q).split(/\s+/).filter(Boolean);
+      var itens = S.data.eventos.map(function (e) { return { data: String(e.data || '').slice(0, 10), hora: String(e.hora_inicio || ''), nome: e.nome, local: e.local, txt: statusTxt(e), ev: e }; });
+      (agenda || []).forEach(function (c) { itens.push({ data: String(c.data || '').slice(0, 10), hora: String(c.hora_inicio || ''), nome: c.titulo, local: c.local, txt: 'agenda', c: c }); });
+      if (ws.length) itens = itens.filter(function (x) {
+        var alvo = sem([x.nome, x.local, dataBR(x.data), x.data, x.txt].join(' '));
+        return ws.every(function (w) { return alvo.indexOf(w) >= 0; });
+      });
+      var ordem = function (a, b) { return a.data.localeCompare(b.data) || a.hora.localeCompare(b.hora) || sem(a.nome).localeCompare(sem(b.nome)); };
+      var prox = itens.filter(function (x) { return x.data >= hj; }).sort(ordem);
+      var ant = itens.filter(function (x) { return x.data < hj; }).sort(function (a, b) { return b.data.localeCompare(a.data) || a.hora.localeCompare(b.hora) || sem(a.nome).localeCompare(sem(b.nome)); });
+      itens = prox.concat(ant);
+      function linha(x, k) {
         var e = x.ev, c = x.c;
         if (c) return '<button class="li" data-ak="' + k + '"><div class="mid"><div class="nm">' + esc(nomeEv({ data: c.data, nome: c.titulo })) + '</div><div class="hint">' +
           (c.hora_inicio ? esc(c.hora_inicio) + ' · ' : '') + (c.local ? esc(c.local) + ' · ' : '') + 'Na agenda, ainda não aberto aqui</div></div><span class="pill montando">' + (s.estoque ? 'Criar lista' : 'Abrir') + '</span></button>';
         var pecas = e.linhas.reduce(function (t, l) { return t + tot(l); }, 0);
         var falta = e.status === 'concluido' && e.linhas.some(function (l) { return l.qtd_retorno < tot(l); });
-        return '<button class="li" data-ev="' + e.id + '"><div class="mid"><div class="nm">' + esc(nomeEv(e)) + '</div><div class="hint">' + (e.local ? esc(e.local) + ' · ' : '') + pecas + ' peças</div></div>' +
+        return '<button class="li" data-ev="' + e.id + '"><div class="mid"><div class="nm">' + esc(nomeEv(e)) + '</div><div class="hint">' + (e.hora_inicio ? esc(e.hora_inicio) + ' · ' : '') + (e.local ? esc(e.local) + ' · ' : '') + pecas + ' peças</div></div>' +
           '<span class="pill ' + (falta ? 'falta' : e.status) + '">' + (falta ? 'Retornado · com faltas' : statusTxt(e)) + '</span></button>';
-      }).join('') + '</div>' : '<div class="empty">Nenhum evento ainda.' + (s ? '<br>Toque em “Novo evento” ou puxe da agenda.' : '<br>O estoquista cria os eventos na Área da equipe.') + '</div>') +
+      }
+      var bloco = function (tit, l, ini) { return l.length ? cabGrupo(tit, l.length) + '<div class="list">' + l.map(function (x, k) { return linha(x, ini + k); }).join('') + '</div>' : ''; };
+      $('evl').innerHTML = (itens.length ? bloco('Hoje e próximos', prox, 0) + bloco('Anteriores', ant, prox.length)
+        : ws.length ? '<div class="empty">Nenhum evento encontrado para “' + esc(q) + '”.</div>'
+        : '<div class="empty">Nenhum evento ainda.' + (s ? '<br>Toque em “Novo evento” ou puxe da agenda.' : '<br>O estoquista cria os eventos na Área da equipe.') + '</div>') +
         (agenda === null && temAgenda ? '<p class="hint" style="margin-top:10px">Lendo os eventos da Agenda Google…</p>' : '') + (agErro ? '<div style="margin-top:10px">' + agErro + '</div>' : '');
       document.querySelectorAll('[data-ev]').forEach(function (b) { b.onclick = function () { ir('evento', { id: b.dataset.ev }); }; });
       document.querySelectorAll('[data-ak]').forEach(function (b) { b.onclick = function () { daAgenda(itens[+b.dataset.ak].c, b); }; });
