@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3b2116">
+<meta name="apple-mobile-web-app-title" content="Vendas Quituteria">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="icone-64.png"><link rel="apple-touch-icon" href="icone-180.png">
+<link rel="manifest" href="manifest.json">
+<title>Painel de vendas Quituteria</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fffaf3,#1d130e);--ink:light-dark(#2a1a12,#f6ebe1);--mut:light-dark(#7a6253,#bba596);
+--choc:#3b2116;--butter:#ffcf4a;--tom:#e8452c;--card:light-dark(#ffffff,#2a1c15);--line:light-dark(#efe2d3,#3d2b21);
+--bar:light-dark(#3b2116,#ffcf4a);--soft:light-dark(#f6ead9,#33231a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,3.5vw,48px);padding-inline:max(4vw,16px)}
+.in{max-width:1240px;margin:auto}
+header.band{background:var(--choc);color:#fff6ea;padding-bottom:clamp(26px,4vw,56px)}
+header .top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.brand{font-weight:700;color:var(--butter);font-size:15px}
+h1{font-size:clamp(28px,4.4vw,48px);line-height:1.06;margin:10px 0 6px;font-weight:800;max-width:22ch}
+.sub{color:#e6d2bf;margin:0;font-size:15px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:22px}
+.kpi{background:rgba(255,255,255,.07);border-radius:14px;padding:14px 16px}
+.kpi b{display:block;font-size:clamp(22px,2.8vw,32px);font-weight:800;color:#fff;line-height:1.1}
+.kpi span{font-size:13px;color:#e6d2bf}
+.hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:22px;margin-top:24px}
+@media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
+.panel{background:rgba(255,255,255,.06);border-radius:16px;padding:16px 18px}
+.panel h2{font-size:16px;margin:0 0 12px;font-weight:700;color:var(--butter)}
+.rank{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+.rank li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:14px}
+.rank .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank .q{font-weight:700;color:#fff}
+.rank .tr{grid-column:1/-1;height:8px;background:rgba(255,255,255,.1);border-radius:4px;overflow:hidden}
+.rank .tr i{display:block;height:100%;background:var(--butter);border-radius:4px}
+.rank li:first-child .tr i{background:var(--tom)}
+.days{display:flex;align-items:flex-end;gap:3px;height:170px;padding-top:8px;position:relative}
+.days .d{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;cursor:default;position:relative}
+.days .d i{display:block;width:100%;background:var(--butter);border-radius:3px 3px 0 0;min-height:2px}
+.days .d.hoje i{background:var(--tom)}
+.days .d small{font-size:11px;color:#e6d2bf;margin-top:4px}
+.days .d:hover i{opacity:.8}
+.tip{position:absolute;pointer-events:none;background:#fff6ea;color:#2a1a12;font-size:13px;padding:6px 9px;border-radius:8px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.25);display:none;z-index:5}
+.status{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:14px;color:#e6d2bf}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#8fd18a;margin-right:6px}
+.dot.busy{background:var(--butter);animation:p 1s infinite alternate}.dot.err{background:var(--tom)}
+@keyframes p{to{opacity:.3}}@media(prefers-reduced-motion:reduce){.dot.busy{animation:none}}
+.prog{height:6px;background:rgba(255,255,255,.12);border-radius:3px;overflow:hidden;width:160px;display:none}
+.prog i{display:block;height:100%;width:0;background:var(--butter);transition:width .2s}
+button,select,input{font:inherit;font-size:16px}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--butter);color:#2a1a12;font-weight:700;cursor:pointer}
+button.ghost{background:transparent;color:inherit;border:1.5px solid currentColor;font-weight:500}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--tom);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 14px;align-items:end}
+label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+select,input{min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);padding:0 10px;width:100%}
+.bar2{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:20px 0 12px}
+.tabs{display:flex;gap:4px;background:var(--soft);padding:4px;border-radius:12px}
+.tabs button{background:transparent;color:var(--ink);font-weight:500}
+.tabs button[aria-selected=true]{background:var(--choc);color:#fff6ea;font-weight:700}
+:root[data-theme=dark] .tabs button[aria-selected=true]{background:var(--butter);color:#2a1a12}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .tabs button[aria-selected=true]{background:var(--butter);color:#2a1a12}}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.acts button.ghost{color:var(--ink);border-color:var(--line)}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:9px 11px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--soft);font-weight:700;white-space:nowrap;cursor:pointer;user-select:none;position:relative}
+th[data-sort]::after{content:" ↕";color:var(--mut);font-weight:400}
+th.asc::after{content:" ↑";color:var(--tom)}th.desc::after{content:" ↓";color:var(--tom)}
+td.n,th.n{text-align:right;white-space:nowrap}
+td.nw{white-space:nowrap}
+td.obs{max-width:280px;font-size:13px;color:var(--mut);white-space:pre-line}
+tr.cx td{opacity:.5;text-decoration:line-through}
+.tag{display:inline-block;padding:2px 8px;border-radius:20px;font-size:12px;font-weight:700;white-space:nowrap}
+.t-Loja{background:light-dark(#eadccd,#4a3427)}.t-Entrega{background:#ffcf4a;color:#2a1a12}.t-Retirada{background:light-dark(#d9ecf7,#1f3b4d)}
+.pager{display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:10px;font-size:14px;color:var(--mut)}
+.note{font-size:13px;color:var(--mut);margin-top:14px}
+.empty{padding:40px 16px;text-align:center;color:var(--mut)}
+.alerta{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 14px;border-radius:12px;background:rgba(232,69,44,.18);border:1.5px solid var(--tom);font-size:15px}
+.alerta[hidden]{display:none}.alerta button{min-height:36px;color:#fff6ea}
+.v-nota{background:light-dark(#dcefd9,#23402a)}.v-dinheiro{background:light-dark(#e7f3e4,#2b4a30)}.v-pendente,.v-nota_invalida{background:var(--tom);color:#fff}.v-cancelado{background:light-dark(#e5ddd6,#3d3029)}
+.wds{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:14px;font-size:14px;color:var(--mut)}
+.wds span{margin-right:4px}
+.wds button{min-height:40px;padding:0 12px;background:var(--soft);color:var(--ink);font-weight:500}
+.wds button[aria-pressed=true]{background:var(--choc);color:#fff6ea;font-weight:700}
+:root[data-theme=dark] .wds button[aria-pressed=true]{background:var(--butter);color:#2a1a12}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .wds button[aria-pressed=true]{background:var(--butter);color:#2a1a12}}
+.bt{margin:14px 0 0;font-size:15px;color:#e6d2bf}.bt b{color:var(--butter)}
+.bt[hidden]{display:none}
+td select{min-height:36px;font-size:14px;padding:0 6px;width:auto}
+.g-Congelados{background:light-dark(#d9ecf7,#1f3b4d)}.g-Cafeteria{background:light-dark(#eadccd,#4a3427)}.g-Eventos{background:light-dark(#efe1f5,#3d2a48)}.g-Brasil{background:#ffcf4a;color:#2a1a12}.g-A{background:var(--tom);color:#fff}
+.msg{margin-top:12px;padding:10px 14px;border-radius:10px;background:var(--tom);color:#fff;font-size:14px;display:none}
+details{margin-top:18px;font-size:14px;color:var(--mut)}
+details summary{cursor:pointer;min-height:32px}
+.cfg{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:8px}
+.cfg label{width:200px}
+#login{position:fixed;inset:0;z-index:50;background:var(--choc);color:#fff6ea;display:flex;align-items:center;justify-content:center;padding:24px}
+#login[hidden]{display:none}
+#login form{width:min(380px,100%);display:grid;gap:14px;text-align:center}
+#login img{width:84px;height:84px;border-radius:20px;margin:auto}
+#login h1{margin:0;font-size:26px;max-width:none}
+#login p{margin:0;color:#e6d2bf;font-size:15px}
+#login input{background:#fff6ea;color:#2a1a12;border:0;text-align:center;font-size:18px}
+#login .erro{color:#fff;background:var(--tom);border-radius:10px;padding:8px 12px;font-size:14px}
+#login .erro:empty{display:none}
+.quem{display:flex;gap:10px;align-items:center;font-size:14px;color:#e6d2bf}
+.quem button{min-height:36px;padding:0 12px}
+#adm h3{font-size:16px;color:var(--ink);margin:18px 0 8px}
+#adm table{font-size:14px}
+#adm .cfg label{width:180px}
+#adm .chk{display:flex;align-items:center;gap:6px;width:auto;font-size:14px;color:var(--ink)}
+#adm .chk input{width:22px;min-height:22px}
+.bstatus{padding:10px 14px;border-radius:10px;background:var(--soft);color:var(--ink)}
+.bstatus b{color:var(--tom)}
+.bstatus.ok b{color:#2f7a2a}
+[data-master]{display:none}
+body.master [data-master]{display:block}
+body.master span[data-master],body.master button[data-master]{display:inline-flex}
+</style>
+</head>
+<body>
+<div id="login" hidden>
+ <form id="fLogin" autocomplete="on">
+  <img src="icone-180.png" alt="">
+  <h1>Vendas Quituteria</h1>
+  <p id="lgTxt">Digite a sua senha para entrar.</p>
+  <label id="lgNomeBox" hidden style="color:#e6d2bf">Seu nome<input id="lgNome" autocomplete="name"></label>
+  <label style="color:#e6d2bf">Senha<input type="password" id="lgSenha" autocomplete="current-password" required></label>
+  <button type="submit" id="lgBtn">Entrar</button>
+  <div class="erro" id="lgErro" role="alert"></div>
+ </form>
+</div>
+<header class="band">
+ <div class="in">
+  <div class="top">
+   <span class="brand">Quituteria · vendas do Bling</span><span class="quem"><span id="eu"></span><button type="button" class="ghost" id="sair">Sair</button></span>
+   <div class="status"><span id="st"><span class="dot busy"></span>Carregando…</span><span class="prog" id="prog"><i></i></span><button class="ghost" id="sync" type="button">Atualizar agora</button></div>
+  </div>
+  <h1 id="h1">Painel de vendas</h1>
+  <p class="sub" id="sub">Pedidos de venda do Bling, item por item.</p>
+  <div class="msg" id="msg"></div>
+  <div class="alerta" id="alerta" hidden><span id="alertaTxt"></span><button type="button" class="ghost" id="verPend">Ver pedidos</button></div>
+  <p class="bt" id="btInfo" hidden></p>
+  <div class="kpis">
+   <div class="kpi"><b id="k1">—</b><span>Vendido em produtos</span></div>
+   <div class="kpi"><b id="k2">—</b><span>Pedidos</span></div>
+   <div class="kpi"><b id="k3">—</b><span>Unidades vendidas</span></div>
+   <div class="kpi"><b id="k4">—</b><span>Ticket médio</span></div>
+   <div class="kpi"><b id="k5">—</b><span>Entregas / encomendas</span></div>
+  </div>
+  <div class="hero">
+   <div class="panel" id="top-produtos"><h2>Produtos mais vendidos (unidades)</h2><ol class="rank" id="rank"></ol></div>
+   <div class="panel" id="vendas-dia"><h2>Vendas por dia (R$)</h2><div class="days" id="days"></div><div class="tip" id="tip"></div></div>
+  </div>
+ </div>
+</header>
+
+<main class="band">
+ <div class="in">
+  <div class="filters" id="filtros">
+   <label>Ano<select id="fAno"><option value="">Todos</option></select></label>
+   <label>Mês<select id="fMes"><option value="">Todos</option><option value="01">Janeiro</option><option value="02">Fevereiro</option><option value="03">Março</option><option value="04">Abril</option><option value="05">Maio</option><option value="06">Junho</option><option value="07">Julho</option><option value="08">Agosto</option><option value="09">Setembro</option><option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option></select></label>
+   <label>Dia do mês<select id="fDia"><option value="">Todos</option></select></label>
+   <label>De<input type="date" id="fDe"></label>
+   <label>Até<input type="date" id="fAte"></label>
+   <label>Grupo de produtos<select id="fGrupo"><option value="">Todos, sem Brasil Tropical</option><option>Congelados</option><option>Cafeteria</option><option>Eventos / por unidade</option><option>Brasil Tropical</option><option>A classificar</option><option value="*">Tudo, com Brasil Tropical</option></select></label>
+   <label>Buscar produto, cliente ou nº<input type="search" id="fQ" placeholder="ex.: quiche"></label>
+   <label>Forma de pagamento<select id="fPag"><option value="">Todas</option></select></label>
+   <label>Loja ou entrega<select id="fTipo"><option value="">Todos</option><option>Loja</option><option>Entrega</option><option>Retirada</option></select></label>
+   <label>Venda<select id="fSit"><option value="ok">Confirmadas (nota ou dinheiro)</option><option value="pend">Sem nota, a conferir</option><option value="">Todas, menos canceladas</option><option value="cx">Canceladas</option></select></label>
+  </div>
+  <div class="wds" id="wds" role="group" aria-label="Dias da semana"><span>Dias da semana:</span></div>
+  <div class="bar2">
+   <div class="tabs" role="tablist">
+    <button type="button" role="tab" id="tabItens" aria-selected="true">Itens vendidos</button>
+    <button type="button" role="tab" id="tabProd" aria-selected="false">Resumo por produto</button>
+   </div>
+   <div class="acts">
+    <button type="button" class="ghost" id="limpar">Limpar filtros</button>
+    <button type="button" id="xlsx">Baixar Excel</button>
+    <button type="button" class="ghost" id="csv">Baixar CSV</button>
+   </div>
+  </div>
+  <div class="scroll" id="tabela"><table id="tb"><thead></thead><tbody></tbody></table></div>
+  <div class="pager" id="pager"></div>
+  <p class="note" id="nota">Uma venda conta como confirmada quando o pedido tem NFC-e ou NF-e autorizada, ou foi pago em dinheiro. Pedidos sem nota e sem dinheiro ficam em “Sem nota, a conferir” e são verificados de novo a cada atualização. O horário da venda é o da nota emitida no mesmo dia; se a nota saiu depois (encomendas), a data dela aparece na coluna da nota. Previsão e horário de entrega são lidos das observações do pedido, ou da data prevista no Bling. O Excel e o CSV saem com os filtros aplicados. Os grupos de produtos são definidos pelo nome; na aba “Resumo por produto” o Master pode trocar o grupo de qualquer produto, e a escolha vale para todos.</p>
+  <details id="cfgbox" data-master>
+   <summary>Período acompanhado</summary>
+   <div class="cfg">
+    <label>Acompanhar desde<input type="date" id="cIni"></label>
+    <button type="button" id="cSalvar">Salvar e buscar</button>
+    <button type="button" class="ghost" id="cTudo">Rebuscar todos os pedidos</button>
+   </div>
+   <p>Para incluir meses anteriores, volte a data e salve: o app busca no Bling os pedidos que ainda não tem. O servidor confere novos pedidos sozinho a cada 10 minutos, mesmo com o app fechado (das 6h à meia-noite).</p>
+  </details>
+  <details id="adm" data-master>
+   <summary>Equipe e Bling</summary>
+   <h3>Conexão com o Bling</h3>
+   <div class="bstatus" id="bStatus">—</div>
+   <div class="cfg"><button type="button" id="bConectar">Conectar ao Bling</button></div>
+   <h3>Quem pode entrar</h3>
+   <p>Cada pessoa tem uma senha própria. O Master vê tudo isto aqui, troca grupos de produtos e o período; a equipe só consulta e baixa os relatórios.</p>
+   <div class="scroll"><table id="tPes"><thead><tr><th>Nome</th><th>Acesso</th><th>Situação</th><th></th></tr></thead><tbody></tbody></table></div>
+   <h3 id="pTit">Nova pessoa</h3>
+   <div class="cfg">
+    <input type="hidden" id="pId">
+    <label>Nome<input id="pNome" autocomplete="off"></label>
+    <label>Senha<input id="pSenha" autocomplete="new-password" placeholder="mín. 6 caracteres"></label>
+    <label class="chk"><input type="checkbox" id="pMaster"> Master</label>
+    <label class="chk"><input type="checkbox" id="pAtivo" checked> Ativo</label>
+    <button type="button" id="pSalvar">Salvar pessoa</button>
+    <button type="button" class="ghost" id="pNovo">Limpar</button>
+   </div>
+   <p id="pDica">Ao editar alguém, deixe a senha em branco para manter a atual.</p>
+  </details>
+ </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+const APP_URL='__APP_URL__';
+const INICIO_PADRAO='2026-01-01';
+const SIT={6:'Em aberto',9:'Atendido',12:'Cancelado',15:'Em andamento',18:'Venda agenciada',21:'Em digitação',24:'Verificado'};
+const CONF={nota:'Com nota',dinheiro:'Dinheiro sem nota',pendente:'Sem nota',nota_invalida:'Nota não autorizada',cancelado:'Cancelado'};
+const confOf=o=>o.conf||(o.sit===12?'cancelado':'pendente');
+const FISCAL={1:'Dinheiro',2:'Cheque',3:'Cartão de crédito',4:'Cartão de débito',5:'Crédito loja',10:'Vale alimentação',11:'Vale refeição',12:'Vale presente',13:'Vale combustível',15:'Boleto',16:'Depósito',17:'PIX',18:'Transferência',19:'Cashback',20:'PIX',90:'Sem pagamento',99:'Outros'};
+const GRUPOS=['Congelados','Cafeteria','Eventos / por unidade','Brasil Tropical','A classificar'];
+const DSEM=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+const DSEM_L=['domingos','segundas','terças','quartas','quintas','sextas','sábados'];
+const MESES=['','janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+let cats={};               // produto -> grupo escolhido no painel
+const wds=new Set();       // dias da semana marcados (0=domingo)
+const catKey=it=>String(it.pid||it.p);
+function grupoAuto(nome,preco){
+  const n=(nome||'').trim();
+  if(/vol\s*au\s*vent/i.test(n)&&!/festival/i.test(n))return 'Brasil Tropical';
+  if(/base de tortinha/i.test(n))return 'Brasil Tropical';
+  const m=n.match(/-\s*(\d+)\s*(fatias)?\s*$/i);
+  if(m&&!m[2]&&+m[1]>=5)return 'Congelados';
+  if((n.match(/[a-zà-ú]/g)||[]).length<=3)return 'Cafeteria';
+  if(preco<=5)return 'Eventos / por unidade';
+  return 'A classificar';
+}
+const grupoOf=it=>cats[catKey(it)]||grupoAuto(it.p,it.v);
+const $=id=>document.getElementById(id);
+const brl=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+const num=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const hoje=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const fmtD=s=>s?s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4):'';
+const addDays=(s,n)=>{const d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+let EU=null,TOKEN=null,VERSAO='';
+try{TOKEN=localStorage.getItem('vq_token')||null}catch(e){}
+const orders=new Map();
+let cfg={inicio:INICIO_PADRAO};
+let formas={};            // id forma -> nome
+let view='itens',page=0,sortK='data',sortDir=-1;
+const PG=100;
+let syncing=false,lastSync=null;
+
+function setSt(t,k){$('st').innerHTML='<span class="dot '+(k||'')+'"></span>'+esc(t)}
+function showMsg(t){const m=$('msg');m.textContent=t||'';m.style.display=t?'block':'none'}
+function prog(v){const p=$('prog');if(v==null){p.style.display='none';return}p.style.display='block';p.firstChild.style.width=Math.round(v*100)+'%'}
+
+/* ---------- servidor (Google Apps Script, dados na planilha) ---------- */
+function api(acao,p){
+  p=Object.assign({},p||{});if(TOKEN&&!p.token)p.token=TOKEN;
+  const u=APP_URL+'?acao='+encodeURIComponent(acao)+'&p='+encodeURIComponent(JSON.stringify(p));
+  return fetch(u,{credentials:'omit',redirect:'follow'}).then(r=>r.json(),()=>{throw new Error('Sem conexão com o servidor. Confira a internet.')})
+    .then(r=>{if(!r||!r.ok){const e=new Error(r?r.erro:'Sem resposta do servidor.');if(r&&r.sair)e.sair=true;throw e}return r.data});
+}
+function quando(iso){if(!iso)return '';const d=new Date(iso);return pad(d.getDate())+'/'+pad(d.getMonth()+1)+' às '+pad(d.getHours())+':'+pad(d.getMinutes())}
+function aplicar(d){
+  if(d.sessao){EU=d.sessao;$('eu').textContent=EU.nome+(EU.master?' · Master':'');document.body.classList.toggle('master',!!EU.master)}
+  if(d.pessoas)pintarPessoas(d.pessoas);
+  if(d.bling)pintarBling(d.bling);
+  if(d.igual)return;
+  VERSAO=d.versao||'';
+  orders.clear();for(const o of (d.pedidos||[]))orders.set(String(o.id),o);
+  formas=d.formas||{};cats=d.cats||{};cfg.inicio=d.inicio||INICIO_PADRAO;$('cIni').value=cfg.inicio;
+  if(!syncing){
+    if(d.erroSync){setSt('Erro na última busca no Bling','err');showMsg(d.erroSync)}
+    else setSt(d.ultima?'Atualizado em '+quando(d.ultima):'Aguardando a primeira busca no Bling');
+  }
+  render();
+}
+async function carregar(silencioso){
+  try{aplicar(await api('carregar',{versao:VERSAO}))}
+  catch(e){if(e.sair)return pedirLogin();if(!silencioso){setSt('Sem conexão','err');showMsg(e.message)}}
+}
+async function sync(tudo){
+  if(syncing||!TOKEN)return;
+  syncing=true;$('sync').disabled=true;showMsg('');
+  let lidos=0,ok=true;
+  try{
+    for(let i=0;i<60;i++){
+      setSt('Buscando pedidos no Bling…'+(lidos?' '+lidos+' lidos':''),'busy');
+      const r=await api('sincronizar',{tudo:!!tudo&&i===0});
+      lidos+=r.lidos||0;
+      if(r.ocupado)await sleep(8000);
+      await carregar(true);
+      if(!r.pendente)break;
+      if(r.mesesFaltando)setSt('Buscando pedidos no Bling… '+lidos+' lidos, faltam '+r.mesesFaltando+' mês(es)','busy');
+    }
+  }catch(e){ok=false;if(e.sair){syncing=false;$('sync').disabled=false;return pedirLogin()}setSt('Sem conexão com o Bling','err');showMsg(e.message)}
+  finally{syncing=false;$('sync').disabled=false;VERSAO='';if(ok)await carregar(true)}
+}
+
+/* ---------- equipe e Bling (só Master) ---------- */
+let PESSOAS=[];
+function pintarPessoas(l){
+  PESSOAS=l;
+  $('tPes').tBodies[0].innerHTML=l.map(p=>'<tr><td>'+esc(p.nome)+'</td><td>'+(p.master?'Master':'Equipe')+'</td><td>'+(p.ativo?'Ativo':'Bloqueado')+'</td><td><button type="button" class="ghost" data-ed="'+esc(p.id)+'" style="min-height:36px">Editar</button></td></tr>').join('');
+}
+function formPessoa(p){
+  $('pId').value=p?p.id:'';$('pNome').value=p?p.nome:'';$('pSenha').value='';$('pMaster').checked=!!(p&&p.master);$('pAtivo').checked=p?p.ativo:true;
+  $('pTit').textContent=p?'Editar '+p.nome:'Nova pessoa';
+}
+$('tPes').addEventListener('click',e=>{const b=e.target.closest('button[data-ed]');if(!b)return;formPessoa(PESSOAS.find(x=>x.id===b.dataset.ed));$('pNome').focus()});
+$('pNovo').addEventListener('click',()=>formPessoa(null));
+$('pSalvar').addEventListener('click',async()=>{
+  const b=$('pSalvar');b.disabled=true;showMsg('');
+  try{await api('salvarPessoa',{id:$('pId').value,nome:$('pNome').value,senha:$('pSenha').value,master:$('pMaster').checked,ativo:$('pAtivo').checked});formPessoa(null);await carregar(true);setSt('Pessoa salva')}
+  catch(e){alertaAdm(e.message)}finally{b.disabled=false}
+});
+function alertaAdm(t){$('pDica').textContent=t;$('pDica').style.color='var(--tom)';setTimeout(()=>{$('pDica').textContent='Ao editar alguém, deixe a senha em branco para manter a atual.';$('pDica').style.color=''},6000)}
+function pintarBling(b){
+  const el=$('bStatus');
+  let t;
+  if(!b.credenciais)t='<b>Falta configurar.</b> Coloque o Client ID e o Client Secret do aplicativo do Bling nas propriedades do script (veja as instruções de instalação).';
+  else if(!b.conectado)t='<b>Bling não conectado.</b> Clique em “Conectar ao Bling” e autorize.';
+  else t='<b>Conectado</b>'+(b.conectadoEm?' desde '+esc(quando(b.conectadoEm)):'')+'. O servidor busca os pedidos sozinho.';
+  if(b.retorno)t+='<br><small>Link de retorno (redirect) para cadastrar no aplicativo do Bling: <code style="user-select:all;word-break:break-all">'+esc(b.retorno)+'</code></small>';
+  el.innerHTML=t;el.classList.toggle('ok',!!b.conectado);
+}
+$('bConectar').addEventListener('click',async()=>{
+  const w=window.open('about:blank','_blank');
+  try{const r=await api('blingConectar');if(w)w.location.href=r.url;else location.href=r.url}
+  catch(e){if(w)w.close();showMsg(e.message)}
+});
+
+/* ---------- filtros e linhas ---------- */
+function filtros(){return {ano:$('fAno').value,mes:$('fMes').value,dia:$('fDia').value,grupo:$('fGrupo').value,de:$('fDe').value,ate:$('fAte').value,q:$('fQ').value.trim().toLowerCase(),pag:$('fPag').value,tipo:$('fTipo').value,sit:$('fSit').value}}
+function pagNome(o){return o.formas&&o.formas.length?o.formas.map(f=>formas[f]||('Forma '+f)).join(' + '):''}
+function dataOk(d,f){
+  if(f.de&&d<f.de)return false;if(f.ate&&d>f.ate)return false;
+  if(f.ano&&d.slice(0,4)!==f.ano)return false;if(f.mes&&d.slice(5,7)!==f.mes)return false;if(f.dia&&d.slice(8,10)!==f.dia)return false;
+  if(wds.size&&!wds.has(new Date(d+'T12:00:00').getDay()))return false;
+  return true;
+}
+function grupoOk(g,fg){return fg==='*'?true:fg===''?g!=='Brasil Tropical':g===fg}
+function pedidosFiltrados(){
+  const f=filtros();
+  return [...orders.values()].filter(o=>{
+    if(!dataOk(o.data,f))return false;
+    const c=confOf(o);
+    if(f.sit==='ok'&&!(c==='nota'||c==='dinheiro'))return false;
+    if(f.sit==='pend'&&!(c==='pendente'||c==='nota_invalida'))return false;
+    if(f.sit===''&&c==='cancelado')return false;
+    if(f.sit==='cx'&&c!=='cancelado')return false;
+    if(f.tipo&&o.tipo!==f.tipo)return false;
+    if(f.pag&&!(o.formas||[]).some(x=>(formas[x]||('Forma '+x))===f.pag))return false;
+    return true;
+  });
+}
+function vendaTxt(o){const c=confOf(o);if(c!=='nota')return CONF[c];let t=o.notaTipo+' '+o.notaNum;if(o.notaData&&o.notaData!==o.data)t+=' · emitida '+fmtD(o.notaData).slice(0,5)+' '+o.notaHora;return t}
+function linhas(peds,fg){
+  const f=filtros();const q=f.q;if(fg===undefined)fg=f.grupo;const out=[];
+  for(const o of peds){
+    const pn=pagNome(o);
+    for(const it of (o.itens||[])){
+      const g=grupoOf(it);if(!grupoOk(g,fg))continue;
+      const r={data:o.data,hora:o.hora,numero:o.numero,produto:it.p,grupo:g,key:catKey(it),qtd:it.q,un:it.u,preco:it.v,total:Math.round((it.q*it.v-it.d)*100)/100,pag:pn,tipo:o.tipo,prevData:o.prevData,prevHora:o.prevHora,cliente:o.cliente,sit:SIT[o.sit]||('Situação '+o.sit),obs:o.obs,cx:o.sit===12,conf:confOf(o),venda:vendaTxt(o)};
+      if(q&&!(r.produto.toLowerCase().includes(q)||r.cliente.toLowerCase().includes(q)||String(r.numero)===q))continue;
+      out.push(r);
+    }
+  }
+  return out;
+}
+function porProduto(rows){
+  const m=new Map();
+  for(const r of rows){if(r.cx)continue;const k=r.produto;let a=m.get(k);if(!a){a={produto:k,grupo:r.grupo,key:r.key,un:r.un,qtd:0,total:0,peds:new Set()};m.set(k,a)}a.qtd+=r.qtd;a.total+=r.total;a.peds.add(r.numero)}
+  return [...m.values()].map(a=>({produto:a.produto,grupo:a.grupo,key:a.key,un:a.un,qtd:Math.round(a.qtd*100)/100,total:Math.round(a.total*100)/100,pedidos:a.peds.size,medio:a.qtd?Math.round(a.total/a.qtd*100)/100:0}));
+}
+
+const COLS_I=[['data','Data'],['hora','Hora'],['numero','Pedido','n'],['produto','Produto'],['grupo','Grupo'],['qtd','Qtd','n'],['preco','Preço un.','n'],['total','Total item','n'],['pag','Pagamento'],['venda','Venda / nota fiscal'],['tipo','Loja / entrega'],['prevData','Previsão entrega'],['prevHora','Horário entrega'],['cliente','Cliente'],['sit','Situação'],['obs','Observações']];
+const COLS_P=[['produto','Produto'],['grupo','Grupo (pode trocar)'],['qtd','Unidades','n'],['total','Faturamento','n'],['pedidos','Pedidos','n'],['medio','Preço médio','n']];
+
+function cell(k,r){
+  const v=r[k];
+  if(k==='data'||k==='prevData')return '<td class="nw">'+esc(fmtD(v))+'</td>';
+  if(k==='preco'||k==='total'||k==='medio')return '<td class="n">'+esc(brl.format(v))+'</td>';
+  if(k==='qtd')return '<td class="n">'+esc(num.format(v))+(r.un&&view==='prod'?' <small>'+esc(r.un)+'</small>':'')+'</td>';
+  if(k==='numero'||k==='pedidos')return '<td class="n">'+esc(v)+'</td>';
+  if(k==='tipo')return '<td><span class="tag t-'+esc(v)+'">'+esc(v)+'</span></td>';
+  if(k==='venda')return '<td class="nw"><span class="tag v-'+esc(r.conf)+'">'+esc(v)+'</span></td>';
+  if(k==='grupo'){
+    if(view==='prod'&&EU&&EU.master)return '<td><select data-k="'+esc(r.key)+'" aria-label="Grupo de '+esc(r.produto)+'">'+GRUPOS.map(g=>'<option'+(g===v?' selected':'')+'>'+g+'</option>').join('')+'</select></td>';
+    return '<td class="nw"><span class="tag g-'+esc(String(v).split(' ')[0])+'">'+esc(v)+'</span></td>';
+  }
+  if(k==='obs')return '<td class="obs">'+esc(v)+'</td>';
+  if(k==='hora'||k==='prevHora')return '<td class="nw">'+esc(v)+'</td>';
+  return '<td>'+esc(v)+'</td>';
+}
+function sortRows(rows){
+  const k=sortK,d=sortDir;
+  return rows.sort((a,b)=>{let x=a[k],y=b[k];
+    if(k==='data'){x=a.data+(a.hora||'')+String(a.numero).padStart(8,'0');y=b.data+(b.hora||'')+String(b.numero).padStart(8,'0')}
+    if(typeof x==='number'&&typeof y==='number')return (x-y)*d;
+    return String(x??'').localeCompare(String(y??''),'pt-BR',{numeric:true})*d});
+}
+
+function descPeriodo(f){
+  const p=[];
+  if(wds.size)p.push('só '+[...wds].sort().map(i=>DSEM_L[i]).join(', '));
+  if(f.dia)p.push('dia '+(+f.dia));
+  if(f.mes)p.push(MESES[+f.mes]);
+  if(f.ano)p.push(f.ano);
+  if(f.de||f.ate)p.push('de '+fmtD(f.de||cfg.inicio)+' a '+fmtD(f.ate||hoje()));
+  return p.length?' · '+p.join(' · '):' desde '+fmtD(cfg.inicio);
+}
+/* ---------- desenho ---------- */
+function render(){
+  const peds=pedidosFiltrados();
+  const rows=linhas(peds);
+  const okRows=rows.filter(r=>!r.cx);
+  const pedsOk=new Set(okRows.map(r=>r.numero));
+  const pedsTot=peds.filter(o=>pedsOk.has(o.numero));
+  const vend=okRows.reduce((s,r)=>s+r.total,0);
+  const un=okRows.reduce((s,r)=>s+r.qtd,0);
+
+  $('k1').textContent=orders.size?brl.format(vend):'—';
+  $('k2').textContent=orders.size?num.format(pedsTot.length):'—';
+  $('k3').textContent=orders.size?num.format(un):'—';
+  $('k4').textContent=pedsTot.length?brl.format(vend/pedsTot.length):'—';
+  $('k5').textContent=orders.size?num.format(pedsTot.filter(o=>o.tipo!=='Loja').length):'—';
+  const prods=porProduto(rows).sort((a,b)=>b.qtd-a.qtd);
+  const f=filtros();
+  const per=descPeriodo(f);
+  if(prods.length){$('h1').textContent='Mais vendido: '+prods[0].produto+' — '+num.format(prods[0].qtd)+' un.';}
+  else $('h1').textContent=orders.size?'Nenhuma venda com estes filtros':'Painel de vendas';
+  $('sub').textContent=(orders.size?num.format(pedsTot.length)+' pedidos'+per:'Pedidos de venda do Bling, item por item')+'.';
+  // alerta de pedidos sem nota e sem dinheiro (respeita o período, ignora o filtro de venda)
+  const pend=[...orders.values()].filter(o=>{const c=confOf(o);return (c==='pendente'||c==='nota_invalida')&&dataOk(o.data,f)});
+  // Brasil Tropical: informativo, fora dos totais
+  const bt=(f.grupo===''?linhas(peds,'Brasil Tropical'):[]).filter(r=>!r.cx);
+  $('btInfo').hidden=!bt.length;
+  if(bt.length){const bq=bt.reduce((s,r)=>s+r.qtd,0),bv=bt.reduce((s,r)=>s+r.total,0),bp=new Set(bt.map(r=>r.numero)).size;
+    $('btInfo').innerHTML='Brasil Tropical, só informativo (fora dos totais acima): <b>'+esc(brl.format(bv))+'</b> em '+esc(num.format(bq))+' un. de vol au vent e cestinhas, '+bp+' pedido(s).'}
+  $('alerta').hidden=!pend.length||f.sit==='pend';
+  if(pend.length)$('alertaTxt').textContent=pend.length+' pedido(s) sem nota fiscal autorizada e sem pagamento em dinheiro, somando '+brl.format(pend.reduce((s,o)=>s+o.total,0))+'. Eles não entram nos números até a nota sair.';
+  // ranking
+  const top=prods.slice(0,10),mx=top[0]?top[0].qtd:1;
+  $('rank').innerHTML=top.length?top.map(p=>'<li><span class="nm" title="'+esc(p.produto)+'">'+esc(p.produto)+'</span><span class="q">'+esc(num.format(p.qtd))+'</span><span class="tr"><i style="width:'+(p.qtd/mx*100).toFixed(1)+'%"></i></span></li>').join(''):'<li><span class="nm">Sem vendas no período.</span></li>';
+  // por dia (ou por mês quando o período é longo)
+  const byDay=new Map();for(const r of okRows)byDay.set(r.data,(byDay.get(r.data)||0)+r.total);
+  const datas=[...orders.keys()].length?[...orders.values()].map(o=>o.data).sort():[cfg.inicio];
+  let d0=f.de||(f.ano?(f.ano+'-'+(f.mes||'01')+'-01'):(f.mes?(hoje().slice(0,4)+'-'+f.mes+'-01'):datas[0]));
+  let d1=f.ate||(f.ano?(f.mes?(f.ano+'-'+f.mes+'-'+pad(new Date(+f.ano,+f.mes,0).getDate())):f.ano+'-12-31'):(f.mes?(hoje().slice(0,4)+'-'+f.mes+'-'+pad(new Date(+hoje().slice(0,4),+f.mes,0).getDate())):hoje()));
+  if(d1>hoje())d1=hoje();if(d0<cfg.inicio&&!f.de)d0=datas[0]<cfg.inicio?datas[0]:cfg.inicio;if(d0>d1)d0=d1;
+  let ds=[];for(let d=d0,i=0;d<=d1&&i<4000;d=addDays(d,1),i++)if(dataOk(d,f))ds.push(d);
+  let bars,mensal=ds.length>62;
+  if(mensal){const mm=new Map();for(const d of ds)mm.set(d.slice(0,7),(mm.get(d.slice(0,7))||0)+(byDay.get(d)||0));bars=[...mm].map(([k,v])=>({k,v,lab:k.slice(5)+'/'+k.slice(2,4),tip:MESES[+k.slice(5)]+' de '+k.slice(0,4)}))}
+  else bars=ds.map(d=>({k:d,v:byDay.get(d)||0,lab:d.slice(8),tip:DSEM[new Date(d+'T12:00:00').getDay()]+' '+fmtD(d)}));
+  $('vendas-dia').querySelector('h2').textContent=mensal?'Vendas por mês (R$)':'Vendas por dia (R$)';
+  const dm=Math.max(1,...bars.map(b=>b.v));const hj=hoje();
+  $('days').innerHTML=bars.map((b,i)=>{const lab=(bars.length<=16||i%Math.ceil(bars.length/12)===0)?b.lab:'';return '<div class="d'+(b.k===hj?' hoje':'')+'" data-t="'+esc(b.tip)+'" data-v="'+b.v+'"><i style="height:'+(b.v/dm*100).toFixed(1)+'%"></i><small>'+esc(lab)+'</small></div>'}).join('');
+  // anos disponíveis
+  const anos=[...new Set([...orders.values()].map(o=>o.data.slice(0,4)))].sort().reverse();
+  const sa=$('fAno'),ca=sa.value,wa='<option value="">Todos</option>'+anos.map(a=>'<option>'+esc(a)+'</option>').join('');
+  if(sa.dataset.h!==wa){sa.innerHTML=wa;sa.dataset.h=wa;sa.value=ca}
+  // pagamento options
+  const sel=$('fPag'),cur=sel.value;const nomes=[...new Set([...orders.values()].flatMap(o=>(o.formas||[]).map(x=>formas[x]||('Forma '+x))))].sort();
+  const want='<option value="">Todas</option>'+nomes.map(n=>'<option>'+esc(n)+'</option>').join('');
+  if(sel.dataset.h!==want){sel.innerHTML=want;sel.dataset.h=want;sel.value=cur}
+  // tabela
+  const cols=view==='itens'?COLS_I:COLS_P;
+  let data=view==='itens'?rows:prods;
+  if(!cols.some(c=>c[0]===sortK)){sortK=view==='itens'?'data':'qtd';sortDir=-1}
+  data=sortRows(data.slice());
+  const pages=Math.max(1,Math.ceil(data.length/PG));if(page>=pages)page=pages-1;
+  const slice=data.slice(page*PG,page*PG+PG);
+  $('tb').tHead.innerHTML='<tr>'+cols.map(c=>'<th data-sort="'+c[0]+'" class="'+(c[2]||'')+(sortK===c[0]?(sortDir>0?' asc':' desc'):'')+'" scope="col">'+c[1]+'</th>').join('')+'</tr>';
+  $('tb').tBodies[0].innerHTML=slice.length?slice.map(r=>'<tr'+(r.cx?' class="cx"':'')+'>'+cols.map(c=>cell(c[0],r)).join('')+'</tr>').join(''):'<tr><td colspan="'+cols.length+'" class="empty">'+(orders.size?'Nada encontrado com estes filtros.':(syncing?'Buscando pedidos no Bling…':'Ainda não há pedidos salvos. Clique em “Atualizar agora”.'))+'</td></tr>';
+  $('pager').innerHTML=data.length>PG?'<span>'+(page*PG+1)+'–'+Math.min(data.length,page*PG+PG)+' de '+data.length+'</span><button type="button" class="ghost" id="pPrev"'+(page?'':' disabled')+'>Anterior</button><button type="button" class="ghost" id="pNext"'+(page<pages-1?'':' disabled')+'>Próxima</button>':(data.length?'<span>'+data.length+' linha(s)</span>':'');
+}
+
+/* ---------- exportação ---------- */
+function exportRows(){
+  const rows=sortRows(linhas(pedidosFiltrados()));
+  const itens=rows.map(r=>({'Data':fmtD(r.data),'Hora':r.hora,'Pedido':r.numero,'Produto':r.produto,'Grupo':r.grupo,'Quantidade':r.qtd,'Unidade':r.un,'Preço unitário':r.preco,'Total item':r.total,'Forma de pagamento':r.pag,'Venda confirmada':(r.conf==='nota'||r.conf==='dinheiro')?'Sim':'Não','Nota fiscal / situação':r.venda,'Loja / entrega':r.tipo,'Previsão entrega':fmtD(r.prevData),'Horário entrega':r.prevHora,'Cliente':r.cliente,'Situação':r.sit,'Observações':r.obs}));
+  const prods=porProduto(rows).sort((a,b)=>b.qtd-a.qtd).map(p=>({'Produto':p.produto,'Grupo':p.grupo,'Unidade':p.un,'Unidades vendidas':p.qtd,'Faturamento':p.total,'Pedidos':p.pedidos,'Preço médio':p.medio}));
+  return {itens,prods};
+}
+function stamp(){const f=filtros();return (f.de||cfg.inicio)+'_a_'+(f.ate||hoje())}
+function save(name,data,btn){
+  try{const blob=data instanceof Blob?data:new Blob([data],{type:'text/csv;charset=utf-8'});
+    const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
+  catch(e){showMsg('Não foi possível baixar o arquivo.')}
+}
+$('xlsx').addEventListener('click',()=>{
+  if(!window.XLSX){showMsg('A biblioteca do Excel não carregou. Use "Baixar CSV".');return}
+  const {itens,prods}=exportRows();
+  const wb=XLSX.utils.book_new();
+  const s1=XLSX.utils.json_to_sheet(itens);s1['!autofilter']={ref:s1['!ref']||'A1'};s1['!cols']=[10,6,8,40,20,10,8,12,12,18,10,24,12,14,12,24,12,50].map(w=>({wch:w}));
+  const s2=XLSX.utils.json_to_sheet(prods);s2['!autofilter']={ref:s2['!ref']||'A1'};s2['!cols']=[40,20,8,16,14,10,12].map(w=>({wch:w}));
+  XLSX.utils.book_append_sheet(wb,s1,'Itens vendidos');XLSX.utils.book_append_sheet(wb,s2,'Resumo por produto');
+  const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+  save('vendas_quituteria_'+stamp()+'.xlsx',new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),$('xlsx'));
+});
+$('csv').addEventListener('click',()=>{
+  const {itens,prods}=exportRows();const data=view==='itens'?itens:prods;
+  if(!data.length){showMsg('Nada para exportar com estes filtros.');return}
+  const h=Object.keys(data[0]);
+  const q=v=>{if(typeof v==='number')return String(v).replace('.',',');v=String(v??'');return /[;"\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const txt='﻿'+[h.join(';'),...data.map(r=>h.map(k=>q(r[k])).join(';'))].join('\r\n');
+  save('vendas_quituteria_'+(view==='itens'?'itens':'produtos')+'_'+stamp()+'.csv',txt,$('csv'));
+});
+
+/* ---------- eventos ---------- */
+for(const id of ['fAno','fMes','fDia','fGrupo','fDe','fAte','fPag','fTipo','fSit'])$(id).addEventListener('change',()=>{page=0;render()});
+let qt;$('fQ').addEventListener('input',()=>{clearTimeout(qt);qt=setTimeout(()=>{page=0;render()},200)});
+$('limpar').addEventListener('click',()=>{$('fAno').value='';$('fMes').value='';$('fDia').value='';$('fGrupo').value='';wds.clear();for(const b of $('wds').querySelectorAll('button'))b.setAttribute('aria-pressed','false');$('fDe').value='';$('fAte').value='';$('fQ').value='';$('fPag').value='';$('fTipo').value='';$('fSit').value='ok';page=0;render()});
+function setView(v){view=v;page=0;$('tabItens').setAttribute('aria-selected',v==='itens');$('tabProd').setAttribute('aria-selected',v==='prod');sortK=v==='itens'?'data':'qtd';sortDir=-1;render()}
+$('tabItens').addEventListener('click',()=>setView('itens'));$('tabProd').addEventListener('click',()=>setView('prod'));
+$('tb').addEventListener('click',e=>{const th=e.target.closest('th[data-sort]');if(!th)return;const k=th.dataset.sort;if(sortK===k)sortDir=-sortDir;else{sortK=k;sortDir=(k==='produto'||k==='cliente'||k==='pag'||k==='tipo'||k==='sit')?1:-1}render()});
+$('pager').addEventListener('click',e=>{if(e.target.id==='pPrev'&&page>0){page--;render()}if(e.target.id==='pNext'){page++;render()}});
+$('sync').addEventListener('click',()=>sync(false));
+$('sair').addEventListener('click',sair);
+$('fDia').insertAdjacentHTML('beforeend',Array.from({length:31},(_,i)=>'<option value="'+pad(i+1)+'">'+(i+1)+'</option>').join(''));
+$('wds').insertAdjacentHTML('beforeend',[1,2,3,4,5,6,0].map(i=>'<button type="button" data-w="'+i+'" aria-pressed="false">'+DSEM[i]+'</button>').join(''));
+$('wds').addEventListener('click',e=>{const b=e.target.closest('button[data-w]');if(!b)return;const w=+b.dataset.w;if(wds.has(w))wds.delete(w);else wds.add(w);b.setAttribute('aria-pressed',wds.has(w));page=0;render()});
+$('tb').addEventListener('change',async e=>{const sl=e.target.closest('select[data-k]');if(!sl)return;cats[sl.dataset.k]=sl.value;render();
+  try{await api('salvarGrupo',{key:sl.dataset.k,grupo:sl.value})}catch(err){showMsg('Não consegui salvar o grupo: '+err.message)}});
+$('verPend').addEventListener('click',()=>{$('fSit').value='pend';page=0;render();$('filtros').scrollIntoView({behavior:'smooth'})});
+$('cTudo').addEventListener('click',()=>{if(confirm('Ler de novo todos os pedidos no Bling? Pode levar alguns minutos.'))sync(true)});
+$('cSalvar').addEventListener('click',async()=>{const v=$('cIni').value;if(!v)return;try{await api('salvarInicio',{inicio:v});cfg.inicio=v;render();sync(false)}catch(e){showMsg(e.message)}});
+const tip=$('tip');
+$('days').addEventListener('mousemove',e=>{const d=e.target.closest('.d');if(!d){tip.style.display='none';return}
+  tip.textContent=d.dataset.t+' · '+brl.format(+d.dataset.v);tip.style.display='block';
+  const box=$('vendas-dia').getBoundingClientRect(),r=d.getBoundingClientRect();
+  let x=r.left-box.left+r.width/2-tip.offsetWidth/2;x=Math.max(8,Math.min(box.width-tip.offsetWidth-8,x));tip.style.left=x+'px';tip.style.top=(r.top-box.top+10)+'px'});
+$('days').addEventListener('mouseleave',()=>tip.style.display='none');
+
+/* ---------- início ---------- */
+$('cIni').value=INICIO_PADRAO;
+render();
+let primeiro=false;
+async function pedirLogin(){
+  TOKEN=null;EU=null;VERSAO='';try{localStorage.removeItem('vq_token')}catch(e){}
+  document.body.classList.remove('master');orders.clear();render();
+  $('login').hidden=false;$('lgErro').textContent='';$('lgSenha').value='';
+  try{const e=await api('estado');primeiro=!e.temMaster}catch(e){$('lgErro').textContent=e.message}
+  $('lgNomeBox').hidden=!primeiro;
+  $('lgTxt').textContent=primeiro?'Primeiro acesso: crie a senha do Master, quem administra o app.':'Digite a sua senha para entrar.';
+  $('lgBtn').textContent=primeiro?'Criar acesso Master':'Entrar';
+  $('lgSenha').setAttribute('autocomplete',primeiro?'new-password':'current-password');
+  setTimeout(()=>$('lgSenha').focus(),50);
+}
+$('fLogin').addEventListener('submit',async e=>{
+  e.preventDefault();$('lgErro').textContent='';$('lgBtn').disabled=true;
+  try{
+    const r=await api(primeiro?'primeiroAcesso':'login',{senha:$('lgSenha').value,nome:$('lgNome').value});
+    TOKEN=r.token;try{localStorage.setItem('vq_token',TOKEN)}catch(x){}
+    $('login').hidden=true;$('lgSenha').value='';setSt('Carregando…','busy');await carregar();
+  }catch(x){$('lgErro').textContent=x.message}finally{$('lgBtn').disabled=false}
+});
+async function sair(){try{await api('sair')}catch(e){}pedirLogin()}
+setInterval(()=>{if(!document.hidden&&TOKEN&&!syncing)carregar(true)},2*60*1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&TOKEN&&!syncing)carregar(true)});
+(async()=>{
+  if(APP_URL.indexOf('__')===0){setSt('App em instalação','err');showMsg('O servidor do app ainda não foi publicado. Termine a instalação no Google Apps Script.');return}
+  if(!TOKEN)return pedirLogin();
+  setSt('Carregando…','busy');await carregar();
+})();
+
+}
+</script>
+</body>
+</html>
