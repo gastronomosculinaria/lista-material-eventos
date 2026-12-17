@@ -545,6 +545,9 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     var h = demoAviso() + hero('Olá, ' + S.who.nome.split(' ')[0], MARCA.fotos.inicio);
     if (!s) {
       var meus = d.eventos.filter(function (e) { return !e.outro; });
+      // Versão 29.2: o coordenador do evento é avisado das perdas que esperam o estoquista
+      var npc = (S.data.perdas || []).length;
+      if (npc) h += '<button class="li" data-ev="' + S.data.perdas[0].evento_id + '" style="border-color:var(--bad);margin-bottom:14px"><div class="mid"><div class="nm" style="color:var(--bad)">⚠ ' + npc + (npc > 1 ? ' perdas aguardando' : ' perda aguardando') + ' o estoquista</div><div class="hint">Só o estoquista ou o Master confirma a perda ou marca como encontrado. Se souber de algo, passe a informação para eles.</div></div><span class="btn">Ver</span></button>';
       $('app').innerHTML = h + '<h2>Seu evento</h2>' + (meus.length ? '<div class="list">' + meus.map(function (e) {
         return '<button class="li" data-ev="' + e.id + '"><div class="mid"><div class="nm">' + esc(nomeEv(e)) + '</div><div class="hint">' + (e.local ? esc(e.local) : '') + '</div></div><span class="pill ' + e.status + '">' + statusTxt(e) + '</span></button>';
       }).join('') + '</div>' : '<div class="empty">Este evento não está mais disponível.</div>') +
@@ -566,7 +569,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     }
     h += '</div>';
     h += '<h2>Eventos dos próximos 7 dias</h2><div id="agh"><div class="loading">Carregando eventos…</div></div><p style="margin-top:10px"><a href="#" id="vpe">Ver próximos eventos (30 dias) ›</a></p>';
-    h += '<p class="hint" style="margin-top:22px">Não é ' + esc(S.who.nome) + '? <a href="#" id="troca">Trocar de pessoa</a></p><p class="hint" style="font-size:12px">Versão 29.1 • Gastrônomos</p>';
+    h += '<p class="hint" style="margin-top:22px">Não é ' + esc(S.who.nome) + '? <a href="#" id="troca">Trocar de pessoa</a></p><p class="hint" style="font-size:12px">Versão 29.2 • Gastrônomos</p>';
     if (d.masterPadrao) h = '<div class="err">A senha master ainda é a inicial. Troque em <b>Equipe e senhas</b>.</div>' + h;
     var np = (d.perdas || []).length;
     if (s.estoque && (!d.ultimaContagem || String(d.ultimaContagem.em).slice(0, 7) !== hoje().slice(0, 7)))
@@ -574,8 +577,9 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     var pe = s.escala ? escalasPend() : [], nc = s.escala ? (d.equipe || []).filter(function (x) { return x.novo || x.pendente; }).length : 0;
     if (nc) h = '<button class="li" id="t-nc" style="margin-bottom:14px"><div class="mid"><div class="nm">' + nc + (nc > 1 ? ' cadastros' : ' cadastro') + ' pelo link para aprovar</div><div class="hint">Novos ou atualizados. Só valem depois de aprovados.</div></div><span class="btn">Ver</span></button>' + h;
     if (pe.length) h = '<button class="li" id="t-es" style="margin-bottom:14px"><div class="mid"><div class="nm">' + pe.length + (pe.length > 1 ? ' escalas' : ' escala') + ' para confirmar</div><div class="hint">Próximo prazo: terça ' + dataBR(pe[0].prazo_escala) + '</div></div><span class="btn">Ver</span></button>' + h;
-    (d.chegadas || []).forEach(function (id) { var y = evento(id); if (y) h = '<button class="li" data-chq="' + y.id + '" style="border-color:var(--bad);margin-bottom:14px"><div class="mid"><div class="nm" style="color:var(--bad)">Conferência de chegada com diferença</div><div class="hint">' + esc(nomeEv(y)) + '</div></div><span class="btn">Ver</span></button>' + h; });
-    if (np) h = '<button class="li" id="t-pd" style="border-color:var(--bad);margin-bottom:14px"><div class="mid"><div class="nm" style="color:var(--bad)">⚠ ' + np + (np > 1 ? ' perdas' : ' perda') + ' para confirmar</div><div class="hint">Material que voltou a menos de eventos</div></div><span class="btn">Ver</span></button>' + h;
+    // Versão 29.2: a coordenação também é avisada, mas só o estoquista e o Master confirmam.
+    (d.chegadas || []).forEach(function (id) { var y = evento(id); if (y) h = '<button class="li" data-chq="' + y.id + '" style="border-color:var(--bad);margin-bottom:14px"><div class="mid"><div class="nm" style="color:var(--bad)">Conferência de chegada com diferença' + (s.estoque ? '' : ' (aguardando o estoquista)') + '</div><div class="hint">' + esc(nomeEv(y)) + '</div></div><span class="btn">Ver</span></button>' + h; });
+    if (np) h = '<button class="li" id="t-pd" style="border-color:var(--bad);margin-bottom:14px"><div class="mid"><div class="nm" style="color:var(--bad)">⚠ ' + np + (np > 1 ? ' perdas' : ' perda') + (s.estoque ? ' para confirmar' : ' aguardando o estoquista') + '</div><div class="hint">' + (s.estoque ? 'Material que voltou a menos de eventos' : 'Material que voltou a menos. Só o estoquista ou o Master confirma.') + '</div></div><span class="btn">Ver</span></button>' + h;
     $('app').innerHTML = h;
     if ($('t-inv')) $('t-inv').onclick = function () { ir('inventario'); };
     document.querySelectorAll('[data-chq]').forEach(function (x) { x.onclick = function () { ir('evento', { id: x.dataset.chq }); }; });
@@ -945,7 +949,11 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     // Antes de cadastrar, mostra os itens com nome parecido (evita "Bandeja inox retangular" e "Bandeja retangular inox")
     function usarNoEvento(id) {
       var ant = S.stack[S.stack.length - 1];
-      if (ant && ant.view === 'montar' && ant.p.qtd) { ant.p.qtd[id] = (ant.p.qtd[id] || 0) + 1; ls('rm-' + doEv.id, ant.p.qtd); ant.p.q = ''; }
+      if (ant && ant.view === 'montar' && ant.p.r) {
+        // separação compartilhada: o item novo entra na lista na hora, com o nome de quem separou
+        var R = ant.p.r; R.v[id] = (parseInt(R.v[id], 10) || 0) + 1; R.t[id] = new Date().toISOString(); R.p[id] = eu(); ls('rs-' + doEv.id, R); ant.p.q = '';
+        anotar(doEv.id, '', id, { qtd: R.v[id], em: R.t[id], base: R.b[id] || '' }, 'anotarSeparacao'); enviarFila();
+      }
       S.q = ''; voltar();
     }
     function verParecidos() {
@@ -1452,7 +1460,8 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
       var f = tot(l) - l.qtd_retorno, it = item(l.item_id); perdas.pecas += f;
       if (it && it.custo) perdas.valor += f * it.custo; else perdas.semCusto++;
     });
-    var podeCarga = s ? s.papel === 'master' || s.escala : souPrestador(e) && S.data.convite.coord;
+    var coordEv = !s && souPrestador(e) && !!(S.data.convite && S.data.convite.coord);
+    var podeCarga = s ? s.papel === 'master' || s.escala : coordEv;
     var podeEsc = s && s.escala && (e.escala_status !== 'enviada' || s.papel === 'master');
     var serieEv = diasDaSerie(e);
     // Material que fica no local: passa deste dia para o próximo, ou vem do dia anterior.
@@ -1480,19 +1489,36 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
       (e.chegada_status ? '<dt>Chegada</dt><dd>' + (e.chegada_status === 'ok' ? 'Chegou tudo certo' : e.chegada_status === 'revisada' ? 'Diferença conferida pelo estoque' : '<b style="color:var(--bad)">Com diferença</b>') +
         '<br><span class="hint">Conferido por ' + esc(e.chegada_por) + ', ' + quando(e.chegada_em) + (e.chegada_revisao ? '<br>Estoque: ' + esc(e.chegada_revisao) : '') + '</span></dd>' : '') +
       (e.status === 'concluido' ? '<dt>Retorno</dt><dd>' + esc(e.retorno_por) + (e.conferido_retorno ? '<br><span class="hint">Conferido por ' + esc(e.conferido_retorno) + '</span>' : '') + '<br><span class="hint">' + quando(e.concluido_em) + '</span></dd>' : '') +
-      (s && perdas.pecas ? '<dt>Perdas</dt><dd><b style="color:var(--bad)">' + perdas.pecas + ' peças' + (perdas.valor ? ' · ' + moeda(perdas.valor) : '') + '</b>' +
+      ((s || coordEv) && perdas.pecas ? '<dt>Perdas</dt><dd><b style="color:var(--bad)">' + perdas.pecas + ' peças' + (perdas.valor ? ' · ' + moeda(perdas.valor) : '') + '</b>' +
         (perdas.semCusto ? '<br><span class="hint">' + perdas.semCusto + ' item(ns) sem custo de reposição cadastrado</span>' : '') + '</dd>' : '') + '</dl></div>';
     var iniMat = h.length, soEsc = S.p.so === 'escala' && !!(s && s.escala);
     var naEquipe = !!(s || souPrestador(e)), alu = e.aluguel;
-    if (e.chegada_status === 'diferenca' && s && (s.estoque || s.separa))
+    if (e.chegada_status === 'diferenca' && s && s.estoque)
       h += '<div class="panel" style="border-color:var(--bad);margin-top:12px"><b style="color:var(--bad)">Diferença na chegada para conferir</b><p class="hint" style="margin:6px 0">Veja em cada item “Chegou” em vermelho' + (e.chegada_obs ? '. Obs. da equipe: ' + esc(e.chegada_obs) : '') + '.</p>' +
         '<input type="text" id="rvn" placeholder="O que foi verificado (opcional)"><div class="row" style="margin-top:8px"><button class="btn primary" id="rvok">Marcar como conferido</button></div></div>';
+    else if (e.chegada_status === 'diferenca' && (s || coordEv))
+      h += '<div class="panel" style="border-color:var(--bad);margin-top:12px"><b style="color:var(--bad)">Diferença na chegada aguardando o estoquista</b><p class="hint" style="margin:6px 0">Veja em cada item “Chegou” em vermelho' + (e.chegada_obs ? '. Obs. da equipe: ' + esc(e.chegada_obs) : '') + '. Só o estoquista ou o Master marca como conferido.</p></div>';
+    // Versão 29.2: coordenação e coordenador do evento acompanham as perdas, mas só o estoquista e o Master confirmam.
+    var pdPend = e.linhas.filter(function (l) { return l.perda === 'pendente'; });
+    if (pdPend.length && (s || coordEv)) {
+      var pdPecas = pdPend.reduce(function (t, l) { return t + Math.max(0, tot(l) - (l.qtd_retorno || 0)); }, 0);
+      h += '<div class="panel" style="border-color:var(--bad);margin-top:12px"><b style="color:var(--bad)">⚠ ' + pdPend.length + (pdPend.length > 1 ? ' itens' : ' item') + ' com perda ' + (s && s.estoque ? 'para confirmar' : 'aguardando o estoquista') + '</b> <span class="hint">(' + pdPecas + (pdPecas > 1 ? ' peças' : ' peça') + ')</span>' +
+        '<p class="hint" style="margin:6px 0 0">' + esc(pdPend.map(function (l) { return (tot(l) - (l.qtd_retorno || 0)) + ' × ' + nomeIt(item(l.item_id) || { nome: l.nome }); }).join(', ')) + '.' +
+        (s && s.estoque ? '' : ' Só o estoquista ou o Master confirma a perda ou marca como encontrado. Se souber de algo, passe a informação para eles.') + '</p>' +
+        (s && s.estoque ? '<div class="row" style="margin-top:8px"><button class="btn primary" id="pdver">Confirmar perdas</button></div>' : '') + '</div>';
+    }
     if (proxDia && hoje() >= proxDia.data) h += '<div class="panel" style="border-color:var(--bad);margin-top:12px"><b style="color:var(--bad)">Hoje já é ' + dataBR(hoje()).slice(0, 5) + '.</b> Este é o dia ' + dataBR(e.data).slice(0, 5) +
       '. Faça a contagem do fim deste dia para passar o material para ' + dataBR(proxDia.data).slice(0, 5) + '; o retorno final é lançado no último dia.</div>';
     h += '<h2>Material</h2>';
     // Evento cujo material já fica no local (ex.: degustação no Quartinho do buffet): sem separação e sem retorno.
     if (e.status === 'montando' && s && (s.papel === 'master' || s.estoque) && !diaAnt && !e.linhas.some(function (l) { return l.qtd_saida > 0; }))
       h += '<div class="tools"><button class="btn" id="mnl">Material já fica no local (sem separação)</button></div>';
+    // Separação compartilhada (29.2): quem já separou o quê, enquanto a lista não foi fechada
+    if (e.status === 'montando') {
+      var sepL = e.linhas.filter(function (l) { return l.qtd_saida > 0; }), sepN = [];
+      sepL.forEach(function (l) { var q = l.sep && l.sep.por; if (q && !sepN.some(function (x) { return mesmaPessoa(x, q); })) sepN.push(q); });
+      if (sepL.length && sepN.length) h += '<div class="prog"><b>Separação:</b> ' + sepL.length + (sepL.length > 1 ? ' itens separados' : ' item separado') + ' por ' + esc(sepN.join(', ')) + '. A lista sai quando alguém tocar em “Fechar lista”, depois que todos terminarem.</div>';
+    }
     // Conferência dividida: quanto já foi contado e por quem, enquanto ninguém enviou
     if (e.status === 'em_evento' && e.linhas.length) {
       var andamento = function (campo, rot) {
@@ -1521,6 +1547,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
         '<div class="qty">' + (l.qtd_saida ? 'Saiu <b>' + l.qtd_saida + '</b>' : '') + (l.qtd_extra ? (l.qtd_saida ? ' · ' : '') + '<b>+' + l.qtd_extra + ' extra</b>' : '') +
         (ch != null ? ' · Chegou <b' + (chDif ? ' style="color:var(--bad)"' : '') + '>' + ch + '</b>' : '') + (ret ? ' · Voltou <b>' + l.qtd_retorno + '</b>' : '') + '</div>' +
         (l.qtd_extra && l.extra_por ? '<div class="hint">Extra pedido por ' + esc(l.extra_por) + '</div>' : '') +
+        (e.status === 'montando' && l.sep && l.sep.por && l.qtd_saida ? '<div class="hint">Separado por ' + esc(l.sep.por) + '</div>' : '') +
         (ch == null && l.parcial_chegada ? '<div class="hint anot">Chegada já contada: ' + esc(l.parcial_chegada.q) + ' (anotado por ' + esc(l.parcial_chegada.por) + ', ainda não enviado)</div>' : '') +
         (!ret && l.parcial ? '<div class="hint anot">Já contado: ' + esc(l.parcial.q) + ' (anotado por ' + esc(l.parcial.por) + ', ainda não enviado)</div>' : '') +
         (l.contou_chegada || l.contou_retorno ? '<div class="hint">' + [l.contou_chegada ? 'Chegada contada por ' + esc(l.contou_chegada) : '', l.contou_retorno ? (l.contou_chegada ? 'retorno' : 'Retorno') + ' contado por ' + esc(l.contou_retorno) : ''].filter(Boolean).join(' · ') + '</div>' : '') +
@@ -1707,6 +1734,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     if ($('chg')) $('chg').onclick = function () { ir('chegada', { id: e.id }); };
     if ($('xtr')) $('xtr').onclick = function () { ir('extra', { id: e.id }); };
     if ($('alu')) $('alu').onclick = function () { ir('aluguel', { id: e.id }); };
+    if ($('pdver')) $('pdver').onclick = function () { ir('perdas'); };
     if ($('rvok')) $('rvok').onclick = function () { fazer(this, api('revisarChegada', { id: e.id, nota: $('rvn').value }), function () { toast('Conferência marcada como vista'); render(); }); };
     document.querySelectorAll('[data-dia]').forEach(function (a) { a.onclick = function (x) { x.preventDefault(); ir('evento', { id: a.dataset.dia }); }; });
     if ($('rep')) $('rep').onclick = function () { repetirLista(e); };
@@ -1723,14 +1751,12 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
   V.montar = function () {
     var e = evento(S.p.id);
     header('Separar: ' + nomeEv(e), true);
-    var chave = 'rm-' + e.id;
-    if (!S.p.ini) {
-      var rasc = ls(chave);
-      if (rasc) { S.p.qtd = rasc; toast('Rascunho recuperado'); }
-      else { S.p.qtd = {}; e.linhas.forEach(function (l) { if (l.qtd_saida) S.p.qtd[l.item_id] = l.qtd_saida; }); }
-      S.p.ini = true;
-    }
-    var qtd = S.p.qtd;
+    // Separação compartilhada (Versão 29.2): como no retorno, várias pessoas separam ao mesmo tempo.
+    // Cada quantidade grava na hora na lista (ou fica na fila do aparelho sem sinal), com o nome de quem separou,
+    // e aparece para os colegas. Cada um toca em "Terminei a minha parte"; quando todos terminarem, um fecha a lista.
+    var chave = 'rs-' + e.id, R = S.p.r || (S.p.r = ls(chave) || {}); R.v = R.v || {}; R.t = R.t || {}; R.b = R.b || {}; R.p = R.p || {};
+    function guardar() { ls(chave, R); }
+    function qd(id) { return parseInt(R.v[id], 10) || 0; }
     // material que já saiu ou está separado para outro evento na mesma data
     var conf = {};
     var maxSerie = {};
@@ -1753,68 +1779,155 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
       return L + ' livres nesta data' + (c ? ' · ' + c.qtd + ' em ' + esc(c.evs.join(', ')) : '');
     }
     var podeCad = !!(sess() && sess().inventario);
-    $('app').innerHTML = busca() + '<div class="tools"><button class="btn" id="qr">📷 Ler QR</button><button class="btn" id="sosep" aria-pressed="false">Só os separados</button></div>' +
+    $('app').innerHTML = '<p class="hint" style="margin:0 0 8px">Várias pessoas podem separar ao mesmo tempo (por exemplo, cada uma um grupo). Cada quantidade fica gravada assim que você muda, com o seu nome, mesmo sem sinal, e aparece para os colegas. ' +
+      'Quando acabar a sua parte, toque em “Terminei a minha parte”. Quando todos terminarem, um de vocês toca em “Fechar lista”.</p><div class="prog" id="prog"></div>' +
+      busca() + '<div class="tools"><button class="btn" id="qr">📷 Ler QR</button><button class="btn" id="sosep" aria-pressed="false">Só os separados</button></div>' +
       '<p class="hint" style="margin:4px 0 10px">Use + e − ou digite a quantidade. Equipamentos numerados: toque em “Separar”. A lista fica em ordem alfabética.</p><div id="lst" class="list"></div>' +
       '<div class="novoit" id="novoit"></div><div id="erro" class="err" hidden></div>';
     var soSep = false;
     $('sosep').onclick = function () { soSep = !soSep; this.classList.toggle('on', soSep); this.setAttribute('aria-pressed', soSep); desenhar(); };
-    function total() {
-      var n = 0, p = 0; Object.keys(qtd).forEach(function (k) { if (qtd[k] > 0) { n++; p += qtd[k]; } });
-      $('tot').textContent = n + (n === 1 ? ' item · ' : ' itens · ') + p + (p === 1 ? ' peça' : ' peças');
+    function quemTxt(id) {
+      var pq = R.p[id]; if (!qd(id)) return '';
+      var f = (fila().anot['s:' + e.id] || { itens: {} }).itens;
+      if (f[id]) return '⏳ Guardado neste aparelho. Envia sozinho quando tiver sinal.';
+      if (timers[id]) return 'Gravando…';
+      return !pq ? '' : mesmaPessoa(pq, eu()) ? '✓ Separado por você' : '✓ Separado por ' + esc(pq);
+    }
+    function progresso() {
+      var n = 0, p = 0, por = {}, ordem = [];
+      Object.keys(R.v).forEach(function (k) {
+        var q = qd(k); if (!(q > 0)) return; n++; p += q;
+        var w = R.p[k] ? (mesmaPessoa(R.p[k], eu()) ? 'você' : R.p[k]) : 'lista anterior';
+        if (!por[w]) { por[w] = 0; ordem.push(w); } por[w]++;
+      });
+      $('prog').innerHTML = '<b id="tot">' + n + (n === 1 ? ' item · ' : ' itens · ') + p + (p === 1 ? ' peça' : ' peças') + '</b>' +
+        (ordem.length ? ' · separados por ' + ordem.map(function (k) { return esc(k) + ': ' + por[k]; }).join(', ') : '') +
+        '<div class="tools"><button type="button" class="btn" id="atz">↻ Ver o que os outros separaram</button></div>';
+      $('atz').onclick = function () { var b = this; b.disabled = true; sincronizar().then(function (ok) { if (ok) toast('Atualizado'); }, function (er) { toast(er.rede ? 'Sem sinal agora. O que você separou está guardado.' : er.message); }).then(function () { if ($('atz')) $('atz').disabled = false; }); };
+    }
+    function mostrar(id) {
+      var q = qd(id), inp = document.querySelector('[data-q="' + id + '"]'), b = document.querySelector('[data-eqb="' + id + '"]'), st = $('sp-' + id);
+      if (inp && document.activeElement !== inp) inp.value = q || '';
+      if (b) { b.classList.toggle('on', !!q); b.textContent = q ? '✓ Separado' : 'Separar'; }
+      if (st) st.innerHTML = quemTxt(id);
     }
     function desenhar() {
-      S.so = soSep ? function (i) { return qtd[i.id] > 0; } : null;
+      S.so = soSep ? function (i) { return qd(i.id) > 0; } : null;
       var l = filtrar(S.data.itens).sort(cmpNome); S.so = null;
-      var ns = Object.keys(qtd).filter(function (k) { return qtd[k] > 0; }).length;
+      var ns = Object.keys(R.v).filter(function (k) { return qd(k) > 0; }).length;
       $('sosep').textContent = soSep ? '✓ Só os separados (' + ns + ')' : 'Só os separados (' + ns + ')';
       $('novoit').innerHTML = S.q.trim() && podeCad ? '<p class="hint">' + (l.length ? 'Não é nenhum desses?' : 'Nenhum item com “' + esc(S.q.trim()) + '”.') + '</p><button class="btn" id="cadnovo">+ Cadastrar “' + esc(S.q.trim()) + '” e pôr na lista</button>'
         : S.q.trim() && !l.length ? '<p class="hint">Não achou? Peça ao estoque para cadastrar o item.</p>' : '';
       if ($('cadnovo')) $('cadnovo').onclick = function () { ir('item', { nome: S.q.trim(), ev: e.id }); };
       function linhaM(i) {
-        var L = livre(i), q = qtd[i.id] || 0;
-        return '<div class="li static pick"><div class="ph">' + foto(i) + '</div><div class="mid"><div class="nm">' + esc(nomeIt(i)) + '</div><div class="qty">' + info(i) + '</div></div>' +
+        var L = livre(i), q = qd(i.id);
+        return '<div class="li static pick"><div class="ph">' + foto(i) + '</div><div class="mid"><div class="nm">' + esc(nomeIt(i)) + '</div><div class="qty">' + info(i) + '</div><div class="hint anot" id="sp-' + i.id + '">' + quemTxt(i.id) + '</div></div>' +
           (ehEq(i) ? '<button type="button" class="btn eqb' + (q ? ' on' : '') + '" data-eqb="' + i.id + '"' + (!L && !q ? ' disabled' : '') + '>' + (q ? '✓ Separado' : 'Separar') + '</button>'
           : '<div class="stepper"><button type="button" data-m="' + i.id + '" aria-label="Menos">−</button><input type="number" min="0" inputmode="numeric" data-q="' + i.id + '" value="' + (q || '') + '" placeholder="0" aria-label="Quantidade de ' + esc(nomeIt(i)) + '">' +
           '<button type="button" data-p="' + i.id + '" aria-label="Mais">+</button></div>') + '</div>';
       }
       $('lst').innerHTML = l.length ? agrupar(l, function (i) { return i.grupo; }).map(function (g) {
-        var sep = g[1].filter(function (i) { return qtd[i.id] > 0; }).length;
+        var sep = g[1].filter(function (i) { return qd(i.id) > 0; }).length;
         return (S.grp === 'Todos' ? cabGrupo(g[0], sep ? sep + ' separados' : null) : '') + porSub(g[0], g[1], function (i) { return i; }, linhaM);
       }).join('') : '<div class="empty">Nenhum item encontrado.</div>';
-      document.querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { set(b.dataset.m, (qtd[b.dataset.m] || 0) - 1); }; });
-      document.querySelectorAll('[data-p]').forEach(function (b) { b.onclick = function () { set(b.dataset.p, (qtd[b.dataset.p] || 0) + 1); }; });
+      document.querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { set(b.dataset.m, qd(b.dataset.m) - 1); }; });
+      document.querySelectorAll('[data-p]').forEach(function (b) { b.onclick = function () { set(b.dataset.p, qd(b.dataset.p) + 1); }; });
       document.querySelectorAll('[data-q]').forEach(function (x) { x.onchange = function () { set(x.dataset.q, parseInt(x.value, 10)); }; });
-      document.querySelectorAll('[data-eqb]').forEach(function (b) { b.onclick = function () { set(b.dataset.eqb, qtd[b.dataset.eqb] ? 0 : 1); desenhar(); }; });
+      document.querySelectorAll('[data-eqb]').forEach(function (b) { b.onclick = function () { set(b.dataset.eqb, qd(b.dataset.eqb) ? 0 : 1); desenhar(); }; });
+    }
+    // Cada item vai para o servidor sozinho, um pouco depois da última mudança (ou fica na fila do aparelho sem sinal)
+    var timers = {};
+    function gravar(id) {
+      clearTimeout(timers[id]); timers[id] = null;
+      anotar(e.id, '', id, { qtd: qd(id), em: R.t[id], base: R.b[id] || '' }, 'anotarSeparacao');
+      mostrar(id);
+      return enviarFila().then(function () { atualizarDoServidor(); });
+    }
+    function mudou(id) {
+      R.t[id] = new Date().toISOString(); R.p[id] = eu(); guardar();
+      clearTimeout(timers[id]);
+      timers[id] = setTimeout(function () { gravar(id); }, 1200);
+      mostrar(id); progresso();
     }
     // devolve o texto do que aconteceu (usado também pelo leitor de QR)
     function set(id, v) {
-      var it = item(id), max = ehEq(it) ? Math.min(1, livre(it)) : livre(it), antes = qtd[id] || 0;
-      v = Math.max(0, Math.min(max, v || 0)); qtd[id] = v; ls(chave, qtd);
-      var inp = document.querySelector('[data-q="' + id + '"]'); if (inp) inp.value = v || '';
-      total();
+      var it = item(id), max = ehEq(it) ? Math.min(1, livre(it)) : livre(it), antes = qd(id);
+      v = Math.max(0, Math.min(max, v || 0)); R.v[id] = v;
+      if (v !== antes) mudou(id); else mostrar(id);
       if (v === max && v === antes && max !== Infinity) { var m = max ? 'Máximo disponível nesta data: ' + max : nomeIt(it) + ' não está livre nesta data'; toast(m); return m; }
       return nomeIt(it) + ': ' + v + (ehEq(it) ? (v ? ' separado' : '') : ' separados');
     }
-    bar('<span id="tot" class="hint" style="flex:1"></span><button class="btn" id="ok">Salvar</button><button class="btn primary" id="fecha">Fechar lista</button>');
-    ligarBusca(desenhar); desenhar(); total();
+    // o que está na lista do servidor vale, menos o item que a pessoa está mexendo ou que ainda está na fila do aparelho
+    function editando(id) { var a = document.activeElement; return !!timers[id] || (a && a.dataset && a.dataset.q === id); }
+    function restaurar() {
+      var f = (fila().anot['s:' + e.id] || { itens: {} }).itens, srv = {}, ids = {};
+      e.linhas.forEach(function (l) { srv[l.item_id] = l; ids[l.item_id] = 1; });
+      Object.keys(R.v).forEach(function (k) { ids[k] = 1; });
+      Object.keys(ids).forEach(function (id) {
+        if (editando(id) || f[id]) { mostrar(id); return; }
+        var l = srv[id], sp = l && l.sep;
+        R.v[id] = l ? l.qtd_saida : 0; R.p[id] = sp ? sp.por : ''; R.t[id] = sp ? sp.em : ''; R.b[id] = R.t[id];
+        if (!R.v[id]) { delete R.v[id]; delete R.p[id]; delete R.t[id]; delete R.b[id]; }
+        mostrar(id);
+      });
+      guardar(); progresso();
+    }
+    function atualizarDoServidor() {
+      if (S.view !== 'montar' || S.p.r !== R) return false;
+      var n = evento(e.id);
+      if (!n || n.status !== 'montando') { toast('Um colega já fechou a lista deste evento.'); voltar(); return false; }
+      e.linhas = n.linhas; restaurar(); return true;
+    }
+    function sincronizar() { return enviarFila().then(function () { return recarregar(); }).then(atualizarDoServidor); }
+    S.confAtual = { k: 's:' + e.id, R: R, aplicar: function (cs) { cs.forEach(function (c) { mostrar(c.item_id); }); guardar(); progresso(); sincronizar().catch(function () {}); } };
+    ligarBusca(desenhar); restaurar(); desenhar();
+    // rascunho da versão antiga (só neste aparelho): vira anotação, para não perder o que foi separado
+    var velho = ls('rm-' + e.id);
+    if (velho) {
+      Object.keys(velho).forEach(function (id) { if (item(id) && (parseInt(velho[id], 10) || 0) !== qd(id)) set(id, parseInt(velho[id], 10) || 0); });
+      ls('rm-' + e.id, null); desenhar();
+    }
+    sincronizar().catch(function () {});
+    var vivo = setInterval(function () { if (S.view !== 'montar' || S.p.r !== R) { clearInterval(vivo); return; } if (!document.hidden && !$('mbg')) sincronizar().catch(function () {}); }, 30000);
     $('qr').onclick = function () {
       lerQR(function (txt) {
         var c = codigoQR(txt);
         if (!c) return 'Essa etiqueta não é do app.';
         if (c.erro) return c.erro;
         if (c.grupo) { S.grp = c.grupo; document.querySelectorAll('[data-grp]').forEach(function (b) { b.classList.toggle('on', b.dataset.grp === c.grupo); }); desenhar(); return 'Caixa: ' + c.grupo; }
-        var r = set(c.item.id, (qtd[c.item.id] || 0) + 1); desenhar(); return r;
+        var r = set(c.item.id, qd(c.item.id) + 1); desenhar(); return r;
       });
     };
-    function linhas() { return Object.keys(qtd).filter(function (k) { return qtd[k] > 0; }).map(function (k) { return { item_id: k, qtd: qtd[k] }; }); }
-    $('ok').onclick = function () {
-      fazer(this, api('salvarListaEvento', { evento_id: e.id, linhas: linhas() }), function () { ls(chave, null); toast('Lista salva. Pode continuar separando.'); $('ok').disabled = false; });
+    bar('<button class="btn" id="minha">Terminei a minha parte</button><button class="btn primary" id="fecha">Fechar lista</button>');
+    function pendentes() { return Promise.all(Object.keys(timers).filter(function (id) { return timers[id]; }).map(gravar)); }
+    function naFila() { var f = fila().anot['s:' + e.id]; return f ? Object.keys(f.itens).length : 0; }
+    $('minha').onclick = function () {
+      var b = this; b.disabled = true;
+      pendentes().then(function () { return enviarFila(); }).then(function () {
+        toast(naFila() ? 'Sua parte ficou guardada neste aparelho e vai sozinha quando tiver sinal.' : 'Sua parte está gravada. Quando todos terminarem, um de vocês toca em “Fechar lista”.');
+        voltar();
+      });
     };
+    function quemSeparou(ls_) {
+      var c = {}, ordem = [];
+      ls_.forEach(function (l) { var q = l.sep && l.sep.por ? (mesmaPessoa(l.sep.por, eu()) ? 'você' : l.sep.por) : 'lista anterior'; if (!c[q]) { c[q] = 0; ordem.push(q); } c[q]++; });
+      return ordem.map(function (k) { return k + ' (' + c[k] + (c[k] > 1 ? ' itens' : ' item') + ')'; }).join(', ');
+    }
     $('fecha').onclick = function () {
-      if (!linhas().length) { toast('Separe pelo menos um item antes de fechar.'); return; }
-      pedirConferente('Fechar lista', 'De preferência outra pessoa confere o material antes de sair. Depois disso a lista só muda se alguém da equipe reabrir.', e, function (cf, btn, so) {
-        fazer(btn, api('salvarListaEvento', { evento_id: e.id, linhas: linhas() }).then(function () { return api('confirmarSaida', { id: e.id, conferido: cf, sozinho: so }); }),
-          function () { ls(chave, null); toast('Lista fechada. Material liberado para o evento.'); voltar(); });
+      var btn = this; btn.disabled = true; S.erro = ''; mostrarErro();
+      pendentes().then(function () { return enviarFila(); }).then(function () {
+        if (naFila()) { var x = new Error('x'); x.rede = true; throw x; }
+        return sincronizar();
+      }).then(function (ok) {
+        btn.disabled = false; if (ok === false) return;
+        var sl = e.linhas.filter(function (l) { return l.qtd_saida > 0; });
+        if (!sl.length) { toast('Separe pelo menos um item antes de fechar.'); return; }
+        pedirConferente('Fechar lista', 'Separado por ' + quemSeparou(sl) + '. Feche só quando todos tiverem terminado a sua parte: depois disso ninguém mais separa, e a lista só muda se o estoque reabrir. De preferência outra pessoa confere o material antes de sair.', e, function (cf, b2, so) {
+          fazer(b2, api('confirmarSaida', { id: e.id, conferido: cf, sozinho: so }), function () { ls(chave, null); toast('Lista fechada. Material liberado para o evento.'); voltar(); });
+        });
+      }, function (er) {
+        btn.disabled = false;
+        S.erro = er.rede ? 'Sem sinal agora. O que você separou está guardado neste aparelho e vai sozinho quando tiver sinal. Feche a lista depois disso.' : er.message; mostrarErro();
       });
     };
   };
@@ -2439,13 +2552,16 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
 
   V.perdas = function () {
     var l = (S.data.perdas || []).slice().sort(function (a, b) { return sem(a.nome).localeCompare(sem(b.nome)) || String(a.data).localeCompare(String(b.data)); });
-    header('Perdas para confirmar', true);
+    var s = sess(), pode = !!(s && s.estoque);
+    header(pode ? 'Perdas para confirmar' : 'Perdas aguardando o estoquista', true);
     bar('');
-    $('app').innerHTML = '<p class="sub">Material que voltou a menos. Confirme a perda para dar baixa no inventário, ou marque como encontrado.</p>' +
+    $('app').innerHTML = (pode ? '<p class="sub">Material que voltou a menos. Confirme a perda para dar baixa no inventário, ou marque como encontrado.</p>'
+      : '<p class="sub">Material que voltou a menos e está esperando o estoquista. <b>Só o estoquista ou o Master</b> confirma a perda ou marca como encontrado. Se você souber de algo (por exemplo, o material apareceu), passe a informação para eles.</p>') +
       (l.length ? '<div class="list">' + l.map(function (x, k) {
         return '<div class="li static" style="flex-wrap:wrap"><div class="mid" style="flex:1 1 200px"><div class="nm">' + x.falta + ' × ' + esc(x.nome) + '</div><div class="hint">' + esc(x.evento) + ' · ' + dataBR(x.data) + '<br>' +
           esc([x.motivo, x.justificativa].filter(Boolean).join(' — ')) + (x.custo ? ' · ' + moeda(x.custo) : '') + '</div>' + fotosFalta(x) + '</div>' +
-          '<div class="row" style="flex:1 1 100%"><button class="btn" data-pn="' + k + '">Foi encontrado</button><button class="btn danger" data-ps="' + k + '">Confirmar perda</button></div></div>';
+          (pode ? '<div class="row" style="flex:1 1 100%"><button class="btn" data-pn="' + k + '">Foi encontrado</button><button class="btn danger" data-ps="' + k + '">Confirmar perda</button></div>'
+            : '<div class="hint" style="flex:1 1 100%;color:var(--terra)">Aguardando o estoquista confirmar</div>') + '</div>';
       }).join('') + '</div>' : '<div class="empty">Nenhuma perda esperando confirmação.</div>') + '<div id="erro" class="err" hidden></div>';
     function modal(t, corpo, botao, ok) {
       $('modal').innerHTML = '<div class="modal" id="mbg"><div class="sheet" role="dialog" aria-label="' + esc(t) + '"><h2>' + esc(t) + '</h2>' + corpo +
@@ -2641,14 +2757,15 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
   function eu() { return String((S.who && S.who.nome) || '').replace(/\s*\[.*\]\s*$/, '').trim(); }
   // Um colega já tinha contado o item: o servidor não apaga o número dele. Mostra o dele e avisa.
   function conflitosConf(k, cs) {
-    var atual = S.confAtual && S.confAtual.k === k && S.p && S.p.r === S.confAtual.R ? S.confAtual : null, chave = (k.indexOf('c:') === 0 ? 'rc-' + k.slice(2) : 'rr-' + k), R = atual ? atual.R : ls(chave);
+    var atual = S.confAtual && S.confAtual.k === k && S.p && S.p.r === S.confAtual.R ? S.confAtual : null, chave = (k.indexOf('c:') === 0 ? 'rc-' + k.slice(2) : k.indexOf('s:') === 0 ? 'rs-' + k.slice(2) : 'rr-' + k), R = atual ? atual.R : ls(chave);
     if (R) {
       R.v = R.v || {}; R.t = R.t || {}; R.b = R.b || {}; R.p = R.p || {};
       cs.forEach(function (c) { R.v[c.item_id] = String(c.q); R.t[c.item_id] = c.em; R.b[c.item_id] = c.em; R.p[c.item_id] = c.por; });
       if (atual) atual.aplicar(cs); else ls(chave, R);
     }
     var c = cs[0], it = item(c.item_id);
-    toast(c.por + ' já tinha contado ' + (it ? '“' + nomeIt(it) + '”' : 'este item') + ': ' + c.q + (cs.length > 1 ? ' (e mais ' + (cs.length - 1) + ')' : '') + '. Ficou o número de quem contou primeiro. Se estiver errado, corrija de novo.');
+    var sp = k.indexOf('s:') === 0;
+    toast(c.por + (sp ? ' já tinha separado ' : ' já tinha contado ') + (it ? '“' + nomeIt(it) + '”' : 'este item') + ': ' + c.q + (cs.length > 1 ? ' (e mais ' + (cs.length - 1) + ')' : '') + '. Ficou o número de quem ' + (sp ? 'separou' : 'contou') + ' primeiro. Se estiver errado, corrija de novo.');
   }
   // Painel do topo: quantos itens já foram contados, por quem, e quantos faltam.
   function painelConf(linhas, valor, quemDe, feito) {
@@ -2675,7 +2792,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     return ordem.map(function (k) { return '<b>' + esc(k) + '</b> (' + c[k] + (c[k] > 1 ? ' itens' : ' item') + ')'; }).join(', ');
   }
   function anotar(ev, para, id, dado, acao) {
-    var f = fila(), k = acao ? 'c:' + ev : ev, a = f.anot[k] || (f.anot[k] = { para: para || '', itens: {} });
+    var f = fila(), k = acao === 'anotarSeparacao' ? 's:' + ev : acao ? 'c:' + ev : ev, a = f.anot[k] || (f.anot[k] = { para: para || '', itens: {} });
     if (acao) { a.ev = ev; a.acao = acao; }
     a.token = S.token; a.who = S.who; a.itens[id] = dado; ls('fila', f); avisoFila();
   }
@@ -2695,6 +2812,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
           cs.forEach(function (c) { delete ok[c.item_id]; });
           ls('fila', g); (S.anotados = S.anotados || {})[k] = Object.assign((S.anotados || {})[k] || {}, ok);
           if (cs.length) conflitosConf(k, cs);
+          if (r && r.recusados && r.recusados.length) toast('Não deu para separar: ' + r.recusados[0].erro);
         }, function (e) { if (!e.rede) { var g = fila(); delete g.anot[k]; ls('fila', g); toast('Não deu para anotar: ' + e.message); } });
       });
     });
