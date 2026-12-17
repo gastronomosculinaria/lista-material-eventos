@@ -569,7 +569,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     }
     h += '</div>';
     h += '<h2>Eventos dos próximos 7 dias</h2><div id="agh"><div class="loading">Carregando eventos…</div></div><p style="margin-top:10px"><a href="#" id="vpe">Ver próximos eventos (30 dias) ›</a></p>';
-    h += '<p class="hint" style="margin-top:22px">Não é ' + esc(S.who.nome) + '? <a href="#" id="troca">Trocar de pessoa</a></p><p class="hint" style="font-size:12px">Versão 29.2 • Gastrônomos</p>';
+    h += '<p class="hint" style="margin-top:22px">Não é ' + esc(S.who.nome) + '? <a href="#" id="troca">Trocar de pessoa</a></p><p class="hint" style="font-size:12px">Versão 29.3 • Gastrônomos</p>';
     if (d.masterPadrao) h = '<div class="err">A senha master ainda é a inicial. Troque em <b>Equipe e senhas</b>.</div>' + h;
     var np = (d.perdas || []).length;
     if (s.estoque && (!d.ultimaContagem || String(d.ultimaContagem.em).slice(0, 7) !== hoje().slice(0, 7)))
@@ -579,7 +579,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     if (pe.length) h = '<button class="li" id="t-es" style="margin-bottom:14px"><div class="mid"><div class="nm">' + pe.length + (pe.length > 1 ? ' escalas' : ' escala') + ' para confirmar</div><div class="hint">Próximo prazo: terça ' + dataBR(pe[0].prazo_escala) + '</div></div><span class="btn">Ver</span></button>' + h;
     // Versão 29.2: a coordenação também é avisada, mas só o estoquista e o Master confirmam.
     (d.chegadas || []).forEach(function (id) { var y = evento(id); if (y) h = '<button class="li" data-chq="' + y.id + '" style="border-color:var(--bad);margin-bottom:14px"><div class="mid"><div class="nm" style="color:var(--bad)">Conferência de chegada com diferença' + (s.estoque ? '' : ' (aguardando o estoquista)') + '</div><div class="hint">' + esc(nomeEv(y)) + '</div></div><span class="btn">Ver</span></button>' + h; });
-    if (np) h = '<button class="li" id="t-pd" style="border-color:var(--bad);margin-bottom:14px"><div class="mid"><div class="nm" style="color:var(--bad)">⚠ ' + np + (np > 1 ? ' perdas' : ' perda') + (s.estoque ? ' para confirmar' : ' aguardando o estoquista') + '</div><div class="hint">' + (s.estoque ? 'Material que voltou a menos de eventos' : 'Material que voltou a menos. Só o estoquista ou o Master confirma.') + '</div></div><span class="btn">Ver</span></button>' + h;
+    if (np) h = '<button class="li" id="t-pd" style="border-color:var(--bad);margin-bottom:14px"><div class="mid"><div class="nm" style="color:var(--bad)">⚠ ' + np + (np > 1 ? ' perdas' : ' perda') + (s.estoque ? ' para confirmar' : ' aguardando o estoquista') + '</div><div class="hint">' + (s.estoque ? 'Material que voltou a menos (ou a mais) de eventos' : 'Material que voltou a menos. Só o estoquista ou o Master confirma.') + '</div></div><span class="btn">Ver</span></button>' + h;
     $('app').innerHTML = h;
     if ($('t-inv')) $('t-inv').onclick = function () { ir('inventario'); };
     document.querySelectorAll('[data-chq]').forEach(function (x) { x.onclick = function () { ir('evento', { id: x.dataset.chq }); }; });
@@ -1551,6 +1551,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
         (ch == null && l.parcial_chegada ? '<div class="hint anot">Chegada já contada: ' + esc(l.parcial_chegada.q) + ' (anotado por ' + esc(l.parcial_chegada.por) + ', ainda não enviado)</div>' : '') +
         (!ret && l.parcial ? '<div class="hint anot">Já contado: ' + esc(l.parcial.q) + ' (anotado por ' + esc(l.parcial.por) + ', ainda não enviado)</div>' : '') +
         (l.contou_chegada || l.contou_retorno ? '<div class="hint">' + [l.contou_chegada ? 'Chegada contada por ' + esc(l.contou_chegada) : '', l.contou_retorno ? (l.contou_chegada ? 'retorno' : 'Retorno') + ' contado por ' + esc(l.contou_retorno) : ''].filter(Boolean).join(' · ') + '</div>' : '') +
+        (l.perda === 'contagem' ? '<div class="hint">Contagem errada no buffet: saída corrigida' + (l.perda_por ? ' por ' + esc(l.perda_por) : '') + ', sem baixa no inventário</div>' : '') +
         (ret && l.qtd_retorno > tot(l) ? '<div class="hint" style="color:var(--terra)">Voltaram ' + (l.qtd_retorno - tot(l)) + ' a mais do que saíram' + (l.justificativa ? ': ' + esc(l.justificativa) : '') + '. Confira a quantidade que saiu.</div>' : '') +
         (falt ? '<div class="hint" style="color:var(--bad)">Faltaram ' + (tot(l) - l.qtd_retorno) + ': ' + esc([l.motivo, l.justificativa].filter(Boolean).join(' — ')) +
           ({ pendente: ' · perda aguardando confirmação', confirmada: ' · perda confirmada', recusada: ' · material encontrado' }[l.perda] || '') + '</div>' + fotosFalta(l) : '') +
@@ -2555,12 +2556,17 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     var s = sess(), pode = !!(s && s.estoque);
     header(pode ? 'Perdas para confirmar' : 'Perdas aguardando o estoquista', true);
     bar('');
-    $('app').innerHTML = (pode ? '<p class="sub">Material que voltou a menos. Confirme a perda para dar baixa no inventário, ou marque como encontrado.</p>'
+    $('app').innerHTML = (pode ? '<p class="sub">Material que voltou a menos (ou a mais). Confirme a perda para dar baixa no inventário, marque como encontrado, ou confirme que foi contagem errada no buffet: aí a quantidade que saiu é corrigida e <b>nada sai do inventário</b>.</p>'
       : '<p class="sub">Material que voltou a menos e está esperando o estoquista. <b>Só o estoquista ou o Master</b> confirma a perda ou marca como encontrado. Se você souber de algo (por exemplo, o material apareceu), passe a informação para eles.</p>') +
       (l.length ? '<div class="list">' + l.map(function (x, k) {
+        var ce = x.motivo === 'Contagem errada no buffet';
+        if (x.amais) return '<div class="li static" style="flex-wrap:wrap"><div class="mid" style="flex:1 1 200px"><div class="nm">+' + x.amais + ' × ' + esc(x.nome) + ' <span class="pill montando">voltou a mais</span></div><div class="hint">' + esc(x.evento) + ' · ' + dataBR(x.data) + '<br>' +
+          'Saiu ' + (x.saida + x.extra) + ', voltou ' + x.retorno + (x.justificativa ? ' — ' + esc(x.justificativa) : '') + '</div></div>' +
+          (pode ? '<div class="row" style="flex:1 1 100%"><button class="btn primary" data-pc="' + k + '">Contagem errada: foi enviado a mais</button></div>'
+            : '<div class="hint" style="flex:1 1 100%;color:var(--terra)">Aguardando o estoquista confirmar</div>') + '</div>';
         return '<div class="li static" style="flex-wrap:wrap"><div class="mid" style="flex:1 1 200px"><div class="nm">' + x.falta + ' × ' + esc(x.nome) + '</div><div class="hint">' + esc(x.evento) + ' · ' + dataBR(x.data) + '<br>' +
           esc([x.motivo, x.justificativa].filter(Boolean).join(' — ')) + (x.custo ? ' · ' + moeda(x.custo) : '') + '</div>' + fotosFalta(x) + '</div>' +
-          (pode ? '<div class="row" style="flex:1 1 100%"><button class="btn" data-pn="' + k + '">Foi encontrado</button><button class="btn danger" data-ps="' + k + '">Confirmar perda</button></div>'
+          (pode ? '<div class="row" style="flex:1 1 100%"><button class="btn" data-pn="' + k + '">Foi encontrado</button><button class="btn' + (ce ? ' primary' : '') + '" data-pc="' + k + '">Contagem errada: foi enviado a menos</button><button class="btn danger" data-ps="' + k + '">Confirmar perda</button></div>'
             : '<div class="hint" style="flex:1 1 100%;color:var(--terra)">Aguardando o estoquista confirmar</div>') + '</div>';
       }).join('') + '</div>' : '<div class="empty">Nenhuma perda esperando confirmação.</div>') + '<div id="erro" class="err" hidden></div>';
     function modal(t, corpo, botao, ok) {
@@ -2568,6 +2574,17 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
         '<div id="erro" class="err" hidden></div><div class="row" style="margin-top:18px"><button class="btn danger" id="mok">' + botao + '</button><button class="btn" id="m-fc">Cancelar</button></div></div></div>';
       $('m-fc').onclick = fecharModal; $('mok').onclick = ok;
     }
+    // Contagem errada no buffet (29.3): corrige a saída para o que voltou, sem baixa no inventário
+    document.querySelectorAll('[data-pc]').forEach(function (b) {
+      b.onclick = function () {
+        var x = l[+b.dataset.pc], nova = x.retorno - x.extra;
+        modal('Contagem errada no buffet', '<p>Confirma que de <b>' + esc(x.nome) + '</b> foi enviado ' + (x.amais ? 'a mais' : 'a menos') + ' para ' + esc(x.evento) + '?</p>' +
+          '<p>A quantidade que saiu passa de ' + x.saida + ' para <b>' + nova + '</b>' + (x.extra ? ' (+' + x.extra + ' de extra)' : '') + ', igual ao que voltou. <b>Nada sai do inventário</b> e não conta como perda.</p>', 'Sim, foi contagem errada', function () {
+          fazer(this, api('contagemErrada', { id: x.id }), function () { fecharModal(); toast('Saída corrigida, sem baixa no inventário'); render(); });
+        });
+        $('mok').className = 'btn primary';
+      };
+    });
     document.querySelectorAll('[data-pn]').forEach(function (b) {
       b.onclick = function () { var x = l[+b.dataset.pn]; fazer(b, api('confirmarPerda', { id: x.id, confirmar: false }), function () { toast('Marcado como encontrado'); render(); }); };
     });

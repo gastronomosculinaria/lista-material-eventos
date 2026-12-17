@@ -8,7 +8,7 @@ var CORE = (function () {
   // Grupos de consumo: se voltar menos, a justificativa é opcional (o que faltou foi consumido).
   var CONSUMO = ['Caixa de limpeza', 'Bebidas', 'Caixa de secos'];
   // Motivos padronizados quando volta menos do que saiu (ou na baixa avulsa).
-  var MOTIVOS = ['Quebrou', 'Sumiu / extraviado', 'Danificado (precisa de conserto)', 'Ficou com o cliente', 'Consumido', 'Outro'];
+  var MOTIVOS = ['Quebrou', 'Sumiu / extraviado', 'Danificado (precisa de conserto)', 'Ficou com o cliente', 'Contagem errada no buffet', 'Consumido', 'Outro'];
   var SUBGRUPOS = { Bebidas: ['Água', 'Refrigerantes', 'Cerveja', 'Sucos', 'Matte', 'Matte Zero', 'Matte Limão', 'Café', 'Chá', 'Leite'] };
   // Itens incluídos automaticamente uma única vez (pedidos pelo usuário).
   var PACOTES = [
@@ -269,9 +269,15 @@ var CORE = (function () {
     var evs = {}, its = {};
     db.all('eventos').forEach(function (e) { evs[e.id] = e; });
     db.all('itens').forEach(function (i) { its[i.id] = i; });
-    return db.all('evento_itens').filter(function (l) { return l.perda === 'pendente'; }).map(function (l) {
+    // Versão 29.3: também o que voltou a mais (evento encerrado), para o estoque confirmar que foi enviado a mais.
+    return db.all('evento_itens').filter(function (l) {
+      if (l.perda === 'pendente') return true;
+      var e = evs[l.evento_id];
+      return !l.perda && e && e.status === 'concluido' && l.qtd_retorno !== '' && l.qtd_retorno != null && num(l.qtd_retorno) > totalLinha(l);
+    }).map(function (l) {
       var e = evs[l.evento_id] || {}, it = its[l.item_id], f = totalLinha(l) - num(l.qtd_retorno);
       return { id: l.id, evento_id: l.evento_id, evento: e.nome || '', data: e.data || '', retorno_por: e.retorno_por || '', item_id: l.item_id,
+        amais: f < 0 ? -f : 0, saida: num(l.qtd_saida), extra: num(l.qtd_extra), retorno: num(l.qtd_retorno),
         nome: it ? nomeItem(it) : l.item_nome, falta: f, motivo: l.motivo || '', justificativa: l.justificativa || '', fotos: json(l.fotos, []),
         equipamento: !!(it && it.tipo === 'equipamento'), custo: it ? num(it.custo) * f : 0, estoque: it ? num(it.qtd_total) : 0 };
     });
@@ -593,7 +599,7 @@ var CORE = (function () {
             return { id: l.id, item_id: l.item_id, nome: l.item_nome, qtd_saida: num(l.qtd_saida), qtd_extra: num(l.qtd_extra),
               qtd_chegada: l.qtd_chegada === '' || l.qtd_chegada == null ? null : num(l.qtd_chegada), extra_por: l.extra_por || '',
               qtd_retorno: l.qtd_retorno === '' || l.qtd_retorno == null ? null : num(l.qtd_retorno),
-              justificativa: l.justificativa, motivo: l.motivo || '', perda: l.perda || '', fotos: json(l.fotos, []),
+              justificativa: l.justificativa, motivo: l.motivo || '', perda: l.perda || '', perda_por: l.perda === 'contagem' ? l.perda_por || '' : '', fotos: json(l.fotos, []),
               parcial: e.status === 'em_evento' ? json(l.parcial, null) : null, parcial_chegada: e.status === 'em_evento' ? json(l.parcial_chegada, null) : null,
               contou_chegada: l.contou_chegada || '', contou_retorno: l.contou_retorno || '',
               sep: e.status === 'montando' ? json(l.sep, null) : null };
@@ -1594,6 +1600,26 @@ var CORE = (function () {
         evento_id: l.evento_id, por: quem.nome + ' ' + quem.telefone, em: agora(), custo: custo ? String(custo) : '' });
       db.update('evento_itens', l.id, { perda: 'confirmada', perda_por: quem.nome });
       log(db, quem, 'Confirmou perda e excluiu do inventário geral', ev.nome + ': ' + f + ' × ' + nome + ' (' + motivo + ')' + (custo ? ' | ' + moeda(custo) : ''));
+      return true;
+    },
+
+    // Versão 29.3: contagem errada no buffet. O estoquista ou o Master confirma que foi enviado a menos (ou a mais) do que
+    // está na lista: a quantidade que saiu passa a ser a que voltou e nada sai do inventário (não é perda).
+    contagemErrada: function (db, p, s, quem) {
+      pedeEquipe(s);
+      if (!s.estoque) falha('Só o estoquista ou o Master confirma a contagem errada. Passe a informação para eles.');
+      var l = porId(db.all('evento_itens'), p.id);
+      if (!l) falha('Item não encontrado na lista do evento.');
+      if (l.perda === 'confirmada') falha('A perda deste item já foi confirmada e saiu do inventário.');
+      if (l.perda === 'contagem' || l.perda === 'recusada') falha('Este item já foi resolvido.');
+      if (l.qtd_retorno === '' || l.qtd_retorno == null) falha('O retorno deste item ainda não foi registrado.');
+      var ev = porId(db.all('eventos'), l.evento_id) || { nome: '' }, antes = num(l.qtd_saida), extra = num(l.qtd_extra), voltou = num(l.qtd_retorno);
+      var nova = voltou - extra;
+      if (nova < 0) falha('Voltaram ' + voltou + ', menos que o extra (' + extra + '). Confira e use “Confirmar perda” ou “Foi encontrado”.');
+      if (nova === antes) falha('A quantidade que saiu já é ' + antes + '.');
+      db.update('evento_itens', l.id, { qtd_saida: String(nova), perda: 'contagem', perda_por: quem.nome });
+      log(db, quem, 'Confirmou contagem errada no buffet (sem baixa no inventário)', ev.nome + ': ' + l.item_nome + ' — saída corrigida de ' + antes + ' para ' + nova + (extra ? ' (+' + extra + ' extra)' : '') +
+        ' (voltou ' + voltou + ', foi enviado a ' + (nova < antes ? 'menos' : 'mais') + ')' + (l.motivo || l.justificativa ? ' | Anotação: ' + [l.motivo, l.justificativa].filter(Boolean).join(' — ') : ''));
       return true;
     },
 
