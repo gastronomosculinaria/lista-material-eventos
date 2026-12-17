@@ -595,14 +595,18 @@ var CORE = (function () {
               qtd_retorno: l.qtd_retorno === '' || l.qtd_retorno == null ? null : num(l.qtd_retorno),
               justificativa: l.justificativa, motivo: l.motivo || '', perda: l.perda || '', fotos: json(l.fotos, []),
               parcial: e.status === 'em_evento' ? json(l.parcial, null) : null, parcial_chegada: e.status === 'em_evento' ? json(l.parcial_chegada, null) : null,
-              contou_chegada: l.contou_chegada || '', contou_retorno: l.contou_retorno || '' };
+              contou_chegada: l.contou_chegada || '', contou_retorno: l.contou_retorno || '',
+              sep: e.status === 'montando' ? json(l.sep, null) : null };
           }) };
       }).concat(outros);
       var out = { itens: itens, eventos: eventos, sessao: s, convite: conv, categorias: CATEGORIAS, agenda: !!db.agenda, grupos: listaGrupos(db, itens), subgrupos: mapaSubgrupos(db, itens), consumo: CONSUMO, motivos: MOTIVOS,
         ultimaContagem: json(getConfig(db, 'ultima_contagem'), null) };
       // Coordenação também recebe os itens: todos podem pedir material extra no evento (2026-11-13).
-      if (s && s.estoque) out.perdas = perdasPendentes(db);
-      if (s && (s.estoque || s.separa)) out.chegadas = db.all('eventos').filter(function (e) { return e.chegada_status === 'diferenca'; }).map(function (e) { return e.id; });
+      // Versão 29.2: a coordenação (e o coordenador do evento, pelo link) vê as perdas e as diferenças de chegada que esperam o estoque,
+      // mas só o estoquista e o Master confirmam a perda ou marcam como encontrado.
+      if (s) out.perdas = perdasPendentes(db);
+      else if (conv && conv.coord) out.perdas = perdasPendentes(db).filter(function (x) { return x.evento_id === conv.evento_id; });
+      if (s) out.chegadas = db.all('eventos').filter(function (e) { return e.chegada_status === 'diferenca'; }).map(function (e) { return e.id; });
       if (s && s.escala) { out.equipe = equipeAtiva(db).map(resumoEquipe); out.equipeFora = db.all('equipe').filter(function (x) { return x.ativo === 'nao'; }).map(resumoEquipe); }
       if (s && s.papel === 'master') {
         out.pessoas = db.all('pessoas').map(function (x) {
@@ -1086,7 +1090,7 @@ var CORE = (function () {
       // Extras e conferência de chegada que já existiam continuam valendo (lista reaberta pelo estoque).
       var antigas = db.all('evento_itens').filter(function (l) { return l.evento_id === ev.id; }), porItem = {};
       antigas.forEach(function (l) { porItem[l.item_id] = l; });
-      novas.forEach(function (n) { var a = porItem[n.item_id]; if (a) { n.qtd_extra = a.qtd_extra || ''; n.extra_por = a.extra_por || ''; n.extra_em = a.extra_em || ''; n.qtd_chegada = a.qtd_chegada || ''; delete porItem[n.item_id]; } });
+      novas.forEach(function (n) { var a = porItem[n.item_id]; if (a) { n.qtd_extra = a.qtd_extra || ''; n.extra_por = a.extra_por || ''; n.extra_em = a.extra_em || ''; n.qtd_chegada = a.qtd_chegada || ''; if (a.qtd_saida === n.qtd_saida) n.sep = a.sep || ''; delete porItem[n.item_id]; } });
       Object.keys(porItem).forEach(function (k) { var a = porItem[k]; if (num(a.qtd_extra) > 0) novas.push({ id: uid(), evento_id: ev.id, item_id: a.item_id, item_nome: a.item_nome, qtd_saida: '0', qtd_retorno: '', justificativa: '', motivo: '', qtd_extra: a.qtd_extra, extra_por: a.extra_por || '', extra_em: a.extra_em || '', qtd_chegada: '' }); });
       confere(db, ev, novas, itens);
       db.removeWhere('evento_itens', function (l) { return l.evento_id === ev.id; });
@@ -1095,6 +1099,44 @@ var CORE = (function () {
       log(db, quem, 'Montou lista de material', ev.nome + ': ' + novas.filter(function (n) { return num(n.qtd_saida) > 0; }).map(function (n) { return n.qtd_saida + ' × ' + n.item_nome; }).join(', '));
       sincAgenda(db, ev.id, quem);
       return true;
+    },
+
+    // Separação compartilhada (Versão 29.2): várias pessoas separam ao mesmo tempo. Cada quantidade grava na hora na lista,
+    // com o nome de quem separou (coluna sep), e aparece para os colegas. Ninguém apaga o número de um colega sem ter visto
+    // esse número (x.base = hora da anotação que a pessoa viu). A lista só sai quando alguém toca em "Fechar lista".
+    anotarSeparacao: function (db, p, s, quem, conv) {
+      var ev = porId(db.all('eventos'), p.evento_id);
+      if (!ev) falha('Evento não encontrado.');
+      pedeListaEv(s, conv, ev);
+      if (ev.status !== 'montando') return { fechado: true };
+      var itens = db.all('itens'), por = semNomeExtra(quem.nome), feitos = [], conflitos = [], recusados = [];
+      var linhas = db.all('evento_itens').filter(function (l) { return l.evento_id === ev.id; });
+      (p.itens || []).forEach(function (x) {
+        var it = porId(itens, x.item_id); if (!it) return;
+        var l = linhas.filter(function (y) { return y.item_id === it.id; })[0], ant = l ? json(l.sep, null) : null;
+        if (ant) ant.q = num(l.qtd_saida);
+        if (ant && x.em && ant.em && String(ant.em) > String(x.em)) { conflitos.push({ item_id: it.id, q: ant.q, por: ant.por, em: ant.em }); return; } // já tem uma anotação mais nova
+        if (conflitoAnot(ant, x, por)) { conflitos.push({ item_id: it.id, q: ant.q, por: ant.por, em: ant.em }); return; } // um colega já separou: não apaga
+        var q = Math.max(0, Math.round(num(x.qtd)));
+        if (it.tipo === 'equipamento' && q > 1) q = 1;
+        if (q > 0) {
+          try { confere(db, ev, [{ item_id: it.id, qtd: q }], itens); }
+          catch (er) { recusados.push({ item_id: it.id, erro: er.message }); return; }
+        }
+        var sep = JSON.stringify({ por: por, em: texto(x.em, 30) || agora() });
+        if (l) {
+          if (q > 0 || num(l.qtd_extra) > 0) db.update('evento_itens', l.id, { qtd_saida: String(q), sep: sep });
+          else db.remove('evento_itens', l.id);
+        } else if (q > 0) {
+          db.insert('evento_itens', { id: uid(), evento_id: ev.id, item_id: it.id, item_nome: nomeItem(it), qtd_saida: String(q), qtd_retorno: '', justificativa: '', motivo: '', sep: sep });
+        }
+        feitos.push(q + ' × ' + nomeItem(it));
+      });
+      if (feitos.length) {
+        if (s && (s.estoque || s.separa) && ev.lista_estoque !== 'sim') db.update('eventos', ev.id, { lista_estoque: 'sim' });
+        log(db, quem, 'Separou material', ev.nome + ': ' + feitos.join(', '));
+      }
+      return { anotados: feitos.length, conflitos: conflitos, recusados: recusados };
     },
 
     confirmarSaida: function (db, p, s, quem, conv) {
@@ -1228,7 +1270,8 @@ var CORE = (function () {
 
     // Estoque confere as diferenças apontadas na chegada (fila de conferência).
     revisarChegada: function (db, p, s, quem) {
-      pedeEstoque(s);
+      pedeEquipe(s);
+      if (!s.estoque) falha('Só o estoquista ou o Master marca a diferença da chegada como conferida. Passe a informação para eles.');
       var ev = porId(db.all('eventos'), p.id);
       if (!ev || ev.chegada_status !== 'diferenca') falha('Esta conferência já foi resolvida.');
       var nota = texto(p.nota, 300);
@@ -1530,7 +1573,8 @@ var CORE = (function () {
     },
 
     confirmarPerda: function (db, p, s, quem) {
-      pedeEstoque(s);
+      pedeEquipe(s);
+      if (!s.estoque) falha('Só o estoquista ou o Master confirma a perda ou marca como encontrado. Passe a informação para eles.');
       var l = porId(db.all('evento_itens'), p.id);
       if (!l || l.perda !== 'pendente') falha('Esta perda já foi resolvida.');
       var ev = porId(db.all('eventos'), l.evento_id) || { nome: '' }, it = porId(db.all('itens'), l.item_id);
@@ -1667,7 +1711,7 @@ var CORE = (function () {
       'escala_status', 'escala_por', 'escala_em', 'carga', 'descarga', 'serie',
       'lista_estoque', 'chegada_por', 'chegada_em', 'chegada_status', 'chegada_obs', 'chegada_revisao', 'aluguel', 'tentativas', 'hora_extra'],
     evento_itens: ['id', 'evento_id', 'item_id', 'item_nome', 'qtd_saida', 'qtd_retorno', 'justificativa', 'motivo', 'perda', 'perda_por', 'fotos',
-      'qtd_extra', 'extra_por', 'extra_em', 'qtd_chegada', 'parcial', 'parcial_chegada', 'contou_chegada', 'contou_retorno'],
+      'qtd_extra', 'extra_por', 'extra_em', 'qtd_chegada', 'parcial', 'parcial_chegada', 'contou_chegada', 'contou_retorno', 'sep'],
     baixas: ['id', 'item_id', 'item_nome', 'qtd', 'motivo', 'evento_id', 'por', 'em', 'custo'],
     contagens: ['id', 'em', 'por', 'item_id', 'item_nome', 'sistema', 'contado', 'diferenca', 'ajustado'],
     pessoas: ['id', 'nome', 'telefone', 'senha_hash', 'pode_inventario', 'ativo', 'criado_em', 'coordenador', 'escala', 'estoque', 'separa'],
