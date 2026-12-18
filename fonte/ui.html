@@ -206,6 +206,82 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
 }
 @media (prefers-reduced-motion: no-preference) { .toast { animation: up .2s ease-out } @keyframes up { from { opacity: 0; transform: translate(-50%, 8px) } } }
 @media (max-width: 380px) { .tiles { grid-template-columns: 1fr } .grid { grid-template-columns: 1fr 1fr } }
+/* Versão 29.4 (pedido do usuário, 2026-12-18): no celular tudo mais compacto, para ver mais coisas por tela.
+   Campos continuam com letra de 16px (o iPhone dá zoom sozinho em campo menor) e toques com pelo menos 36-40px. */
+@media (max-width: 700px) {
+  body { font-size: 15px; line-height: 1.4 }
+  .wrap { padding-block: 10px 92px }
+  header.top .in { min-height: 50px; gap: 6px }
+  header.top h1 { font-size: 17px }
+  .back { width: 38px; height: 38px; font-size: 22px }
+  .who { font-size: 11.5px }
+  .search, .rede { top: calc(50px + env(safe-area-inset-top, 0px)) }
+  .search { padding-block: 6px; margin-top: -6px }
+  .demo { font-size: 12px; padding: 6px 10px; margin-bottom: 10px }
+  h2 { font-size: 18px; margin: 16px 0 8px }
+  h3 { font-size: 15px; margin: 14px 0 6px }
+  h3.grp { font-size: 15.5px; margin: 16px 0 8px; padding-bottom: 4px }
+  h3.grp small { font-size: 12px }
+  h4.sub { font-size: 12px; margin: 10px 0 6px }
+  p.sub { font-size: 13.5px; margin: 2px 0 10px }
+  .hint, .qty { font-size: 13px }
+  /* início */
+  .hero { min-height: 0; border-radius: 16px; margin-bottom: 10px; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) }
+  .hero .lado { padding: 12px 10px 12px 14px; gap: 8px }
+  .hero .logo { height: 58px }
+  .hero .tit { font-size: 16px } .hero .app { font-size: 13px } .hero .lema { font-size: 10px; margin-bottom: 2px }
+  .hero .foto { margin: 8px 8px 8px 0 }
+  .tiles { gap: 8px }
+  .tile { min-height: 0; padding: 10px 12px; gap: 2px; border-radius: 12px }
+  .tile b { font-size: 15px }
+  .tile span { font-size: 12.5px; line-height: 1.3 }
+  .tile .big { font-size: 22px; line-height: 1.1 }
+  /* botões, campos e etiquetas */
+  .btn { min-height: 42px; padding: 0 14px; border-radius: 10px; gap: 6px }
+  .tools { gap: 6px; margin: 2px 0 6px }
+  .tools .btn { min-height: 36px; padding: 0 11px; font-size: 13px }
+  .row { gap: 8px }
+  label.f { margin: 10px 0 4px; font-size: 14px }
+  input[type=text], input[type=tel], input[type=number], input[type=password], input[type=date], input[type=time], input[type=search], select, textarea {
+    min-height: 42px; padding: 8px 10px; border-radius: 10px; font-size: 16px }
+  textarea { min-height: 64px }
+  .chips { gap: 6px; padding: 6px 0 2px }
+  .chip { padding: 6px 11px; font-size: 13px }
+  .pill { padding: 2px 8px; font-size: 12px }
+  .check { min-height: 40px }
+  .err { padding: 8px 10px; margin: 8px 0; font-size: 14px }
+  /* listas e cartões */
+  .list { gap: 6px }
+  .li { padding: 8px 10px; gap: 10px; border-radius: 12px }
+  .li .ph, .ret .top .ph { width: 40px; height: 40px; border-radius: 8px; font-size: 14px }
+  .li.pick { flex-wrap: nowrap }
+  .li.pick .mid { flex: 1 1 0 }
+  .stepper { gap: 4px }
+  .stepper button { width: 36px; height: 36px; border-radius: 10px; font-size: 19px }
+  .stepper input { width: 50px; min-height: 36px; padding: 4px }
+  .panel { padding: 10px 12px; border-radius: 12px }
+  .kv { gap: 4px 12px; font-size: 14px }
+  .ret { padding: 10px; gap: 8px }
+  .empty { padding: 18px 10px; font-size: 14px }
+  .logi { padding: 8px 0; font-size: 13px }
+  .parec { padding: 8px }
+  /* inventário: uma linha por item, com a foto pequena ao lado (em vez de cartões grandes) */
+  .grid { grid-template-columns: 1fr; gap: 6px; margin-top: 6px }
+  .card { flex-direction: row; align-items: center; border-radius: 12px }
+  .card .ph { width: 44px; height: 44px; aspect-ratio: auto; flex: none; border-radius: 8px; margin: 6px 0 6px 8px; font-size: 14px }
+  .card .tx { padding: 6px 10px; gap: 1px; flex: 1 }
+  /* conferência de chegada */
+  .cheg th { padding: 6px 8px } .cheg td { padding: 6px 8px }
+  .cheg td.n b { font-size: 15px }
+  .cheg .chq input { width: 52px; min-height: 38px }
+  .cheg .chq .btn { min-height: 38px; min-width: 36px }
+  .seg button, .eqb { min-height: 40px; border-radius: 10px }
+  .bar { padding-top: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)) }
+  .bar .in { gap: 8px }
+  .bar .btn { min-height: 44px }
+  .modal .sheet { padding-top: 14px }
+  .toast { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); padding: 8px 14px; font-size: 14px }
+}
 </style>
 
 <header class="top"><div class="in" id="hdr"></div></header>
@@ -569,7 +645,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     }
     h += '</div>';
     h += '<h2>Eventos dos próximos 7 dias</h2><div id="agh"><div class="loading">Carregando eventos…</div></div><p style="margin-top:10px"><a href="#" id="vpe">Ver próximos eventos (30 dias) ›</a></p>';
-    h += '<p class="hint" style="margin-top:22px">Não é ' + esc(S.who.nome) + '? <a href="#" id="troca">Trocar de pessoa</a></p><p class="hint" style="font-size:12px">Versão 29.3 • Gastrônomos</p>';
+    h += '<p class="hint" style="margin-top:22px">Não é ' + esc(S.who.nome) + '? <a href="#" id="troca">Trocar de pessoa</a></p><p class="hint" style="font-size:12px">Versão 29.4 • Gastrônomos</p>';
     if (d.masterPadrao) h = '<div class="err">A senha master ainda é a inicial. Troque em <b>Equipe e senhas</b>.</div>' + h;
     var np = (d.perdas || []).length;
     if (s.estoque && (!d.ultimaContagem || String(d.ultimaContagem.em).slice(0, 7) !== hoje().slice(0, 7)))
