@@ -645,7 +645,7 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
     }
     h += '</div>';
     h += '<h2>Eventos dos próximos 7 dias</h2><div id="agh"><div class="loading">Carregando eventos…</div></div><p style="margin-top:10px"><a href="#" id="vpe">Ver próximos eventos (30 dias) ›</a></p>';
-    h += '<p class="hint" style="margin-top:22px">Não é ' + esc(S.who.nome) + '? <a href="#" id="troca">Trocar de pessoa</a></p><p class="hint" style="font-size:12px">Versão 29.4 • Gastrônomos</p>';
+    h += '<p class="hint" style="margin-top:22px">Não é ' + esc(S.who.nome) + '? <a href="#" id="troca">Trocar de pessoa</a></p><p class="hint" style="font-size:12px">Versão 29.5 • Gastrônomos</p>';
     if (d.masterPadrao) h = '<div class="err">A senha master ainda é a inicial. Troque em <b>Equipe e senhas</b>.</div>' + h;
     var np = (d.perdas || []).length;
     if (s.estoque && (!d.ultimaContagem || String(d.ultimaContagem.em).slice(0, 7) !== hoje().slice(0, 7)))
@@ -2592,7 +2592,11 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
       // Equipe confirmada = escala enviada, ou lista de material fechada com equipe (aí a escala já foi para o Montador).
       var confirmada = function (e) { return e && (e.escala_status === 'enviada' || (e.status !== 'montando' && e.prestadores.length)); };
       var pas = l.filter(function (x) { return x.data < hj && !confirmada(x.ev); }).reverse();
-      l = fut.concat(pas);
+      // Versão 29.5 (pedido do usuário, 2026-12-22: "procuro 16/12 e não aparece o evento"): os que já passaram com escala
+      // enviada também aparecem: ao procurar, todos; sem procurar, os das últimas duas semanas (semana do pagamento e a anterior).
+      var lim = maisDias(-14);
+      var env = l.filter(function (x) { return x.data < hj && confirmada(x.ev) && (ws.length || x.data >= lim); }).reverse();
+      l = fut.concat(pas, env);
       function linha(x, k) {
         var e = x.ev, n = e ? e.prestadores.length : 0, trava = e && e.escala_status === 'enviada' && s.papel !== 'master';
         return '<div class="li static" style="flex-wrap:wrap;gap:8px"><div class="mid" style="flex:1 1 60%"><div class="nm">' + esc(x.titulo || '(sem título)') + '</div><div class="hint">' +
@@ -2603,7 +2607,9 @@ h4.sub { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; colo
       }
       $('esl').innerHTML = (fut.length ? '<div class="list">' + fut.map(function (x, k) { return linha(x, k); }).join('') + '</div>' : '<div class="empty">' + (ws.length ? 'Nenhum evento daqui para frente com “' + esc(S.p.q) + '”.' : 'Nenhum evento daqui para frente.') + '</div>') +
         (pas.length ? '<h2 style="margin-top:22px">Já passaram, equipe ainda não confirmada</h2><p class="sub">Ficam aqui até a escala ser enviada. Escale quem trabalhou, lance a hora extra no evento e envie a escala.</p><div class="list">' +
-          pas.map(function (x, k) { return linha(x, fut.length + k); }).join('') + '</div>' : '');
+          pas.map(function (x, k) { return linha(x, fut.length + k); }).join('') + '</div>' : '') +
+        (env.length ? '<h2 style="margin-top:22px">Já passaram, escala enviada</h2><p class="sub">' + (ws.length ? 'Eventos que já passaram com “' + esc(S.p.q) + '”.' : 'Das últimas duas semanas. Para ver mais antigos, procure pelo nome ou pela data (ex.: 16/12).') + '</p><div class="list">' +
+          env.map(function (x, k) { return linha(x, fut.length + pas.length + k); }).join('') + '</div>' : '');
       document.querySelectorAll('[data-es]').forEach(function (b) {
         b.onclick = function () { var x = l[+b.dataset.es]; ir('escalar', x.ev ? { id: x.ev.id } : { agenda: x.c }); };
       });
